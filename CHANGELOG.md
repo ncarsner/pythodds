@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased]
+## [0.24.1] — 2026-12-03
 
 ### Fixed
 > **Upgrade note:** `anova`, `chisq`, and `linreg` now report different p-values than 0.24.0 did for strongly significant results. The previous values were exactly `0.0`, or carried fewer correct digits than were printed. Any p-value below about 1e-16 read off an earlier run should be recomputed.
