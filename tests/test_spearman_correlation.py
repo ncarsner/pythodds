@@ -9,6 +9,7 @@ from src.utils.spearman_correlation import (
     correlation_p_value,
     correlation_t_statistic,
     fisher_z_transform,
+    format_p_value,
     interpret_correlation,
     inverse_fisher_z,
     inverse_normal_cdf,
@@ -20,6 +21,7 @@ from src.utils.spearman_correlation import (
     spearman_rho,
     standard_normal_cdf,
     t_cdf,
+    t_sf,
 )
 
 
@@ -347,3 +349,98 @@ def test_main_with_constant_data(capsys):
     ret = main(["--x", "1,1,1,1,1", "--y", "2,2,2,2,2"])
     # Succeeds with rho=0 or fails gracefully
     assert ret in [0, 2]
+
+
+class TestFarTail:
+    """spearman's kernel was already exact; `1 - t_cdf` was the defect (#68)."""
+
+    @pytest.mark.parametrize("rho,n", [(0.99999, 62), (0.9999999, 42), (0.999999, 25)])
+    def test_two_sided_does_not_collapse(self, rho, n):
+        scipy_stats = pytest.importorskip("scipy.stats")
+        p = correlation_p_value(rho, n)
+
+        df = n - 2
+        t = rho * math.sqrt(df) / math.sqrt(1 - rho * rho)
+        expected = 2 * scipy_stats.t.sf(t, df)
+
+        assert p > 0.0
+        assert p == pytest.approx(expected, rel=1e-12)
+
+    def test_p_value_decreases_as_correlation_strengthens(self):
+        previous = 1.0
+        for rho in (0.9, 0.99, 0.999, 0.9999, 0.99999, 0.999999):
+            p = correlation_p_value(rho, 30)
+            assert 0.0 < p < previous
+            previous = p
+
+    @pytest.mark.parametrize("t,df", [(1.0, 5), (6.0, 18), (20.0, 40), (-2.0, 8)])
+    def test_t_sf_matches_scipy(self, t, df):
+        scipy_stats = pytest.importorskip("scipy.stats")
+        assert t_sf(t, df) == pytest.approx(scipy_stats.t.sf(t, df), rel=1e-12)
+
+    def test_t_sf_rejects_invalid_df(self):
+        with pytest.raises(ValueError, match="Degrees of freedom must be at least 1"):
+            t_sf(1.0, 0)
+
+    def test_two_sided_never_exceeds_one(self):
+        """2 * sf can overshoot 1 for a t just below zero."""
+        assert correlation_p_value(-1e-09, 20) <= 1.0
+        assert correlation_p_value(0.0, 20) <= 1.0
+
+
+class TestOneSidedAndPerfectCorrelation:
+    """One-sided p-values and the rho = +-1 boundary."""
+
+    @pytest.mark.parametrize("rho", [0.8, 0.3, -0.5, -0.8])
+    def test_one_sided_matches_scipy(self, rho):
+        scipy_stats = pytest.importorskip("scipy.stats")
+        n = 10
+        df = n - 2
+        t = rho * math.sqrt(df) / math.sqrt(1 - rho * rho)
+
+        assert correlation_p_value(rho, n, "one") == pytest.approx(
+            scipy_stats.t.sf(t, df), rel=1e-10
+        )
+
+    def test_perfect_positive_correlation(self):
+        assert correlation_p_value(1.0, 10) == 0.0
+        assert correlation_p_value(1.0, 10, "one") == 0.0
+
+    def test_perfect_negative_correlation(self):
+        """A perfect negative correlation is no evidence for a positive one."""
+        assert correlation_p_value(-1.0, 10) == 0.0
+        assert correlation_p_value(-1.0, 10, "one") == 1.0
+
+
+class TestPValueFormatting:
+    """A tail that no longer collapses still has to survive being printed."""
+
+    def test_values_that_would_round_to_zero_switch_to_scientific_notation(self):
+        assert format_p_value(4.9e-07, 6) == "4.900000e-07"
+        assert format_p_value(1e-58, 6) == "1.000000e-58"
+
+    def test_ordinary_values_stay_fixed_point(self):
+        assert format_p_value(0.185069, 6) == "0.185069"
+
+    def test_below_double_precision_shows_a_bound(self):
+        assert format_p_value(0.0, 6) == "<2e-308"
+
+    def test_strong_correlation_prints_a_legible_p_value(self, capsys):
+        x = list(range(1, 25))
+        y = [2 * v + (0.01 if v % 2 else 0.0) for v in x]
+        main(
+            [
+                "--x",
+                ",".join(str(v) for v in x),
+                "--y",
+                ",".join(str(v) for v in y),
+                "--alpha",
+                "0.05",
+            ]
+        )
+        p_line = next(
+            line
+            for line in capsys.readouterr().out.splitlines()
+            if line.startswith("p-value:")
+        )
+        assert "0.000000" not in p_line

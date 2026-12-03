@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Fixed
+> **Upgrade note:** `pearson` now reports different p-values than 0.24.1 did, and reaches the opposite significance decision for strong correlations on small samples. Any `pearson` p-value or significance verdict from an earlier version should be recomputed. `spearman`'s p-values are unchanged except in the far tail, where they were exactly `0.0`.
+
+- `pearson`'s t-distribution kernel was the wrong distribution, so reported p-values and significance decisions were wrong on ordinary data (#68)
+  - `t_cdf` returned the Cauchy CDF below df = 30 — correct only at df = 1 — and a normal approximation above it. The error was in the body of the distribution, not the tail: 23% relative at t = 1, df = 5; 29% at t = 2, df = 10; 33% at t = 1, df = 30. The reported case, r = 0.958 at n = 12, gave p = 0.185069 and "Not significant", against a true 9.5436e-07; it now matches `scipy.stats.pearsonr` to 1e-10 and rejects the null. The kernel is now evaluated from the incomplete-beta identity, exact at every df, and matches scipy to 1e-12 relative across the body
+  - The df = 30/31 kernel switch also put a step in the reported p-value between adjacent degrees of freedom. Gone: `t_cdf(1.0, 30)` and `t_cdf(1.0, 31)` now differ by 1.3e-04, which is the real difference between those distributions
+  - The old output was internally inconsistent — a Fisher-z confidence interval excluding zero printed directly beneath a "fail to reject H₀" verdict. A test now asserts the two agree
+- Correlation p-values were formed as `1 - t_cdf(...)` in both tools and cancelled to exactly `0.0` in the far tail, the same defect as #59. Both now take the tail directly: `pearson` from the incomplete beta, `spearman` from scipy's survival function. `pearson` at r = 0.9999999, n = 42 returned `0.0` and now returns 1.3146e-135, matching scipy to 1e-10; `spearman` at r = 0.99999, n = 62 returned `0.0` and now matches scipy to 1e-12
+- Both tools printed p-values in fixed point, so every strongly significant correlation rendered as `0.000000` — indistinguishable from a collapsed tail, and it would have hidden the corrected values above. Anything that would round away is now shown in scientific notation, and anything below the smallest normal double as `<2e-308`
+- A perfect negative correlation reported a one-sided p-value of `0.0`, treating the far end of the opposite tail as evidence for a positive correlation. It now returns `1.0`
+- `spearman`'s two-sided p-value could exceed 1 for a t-statistic just below zero, since it doubles a tail that is already above 0.5; it is now capped
+- Added scipy oracle tests to both suites. The existing tests asserted edge cases and shapes rather than values — one of them asserted the normal approximation at df = 50 to 1e-6, pinning the defect in place — which is why a kernel that was the wrong distribution entirely passed them
+
+---
+
 ## [0.24.1] — 2026-12-03
 
 ### Fixed

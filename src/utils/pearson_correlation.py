@@ -7,6 +7,8 @@ import math
 import sys
 from typing import Optional, Sequence
 
+from src.utils.anova import regularized_incomplete_beta, t_sf_two_sided
+
 """Command-line utility to compute Pearson correlation coefficient.
 
 The Pearson correlation coefficient (r) measures the linear relationship
@@ -96,37 +98,42 @@ def correlation_t_statistic(r: float, n: int) -> float:
     return t
 
 
-def t_cdf(t: float, df: int) -> float:
-    """Approximate CDF of Student's t-distribution.
+def t_sf(t: float, df: int) -> float:
+    """Upper-tail probability P(T > t) for Student's t(df).
 
-    Uses the relationship between t-distribution and incomplete beta function.
-    For two-tailed test, we need P(|T| > |t|) = 2 * P(T > |t|).
+    Evaluated from the incomplete-beta identity
+
+        P(T > t) = I_{df / (df + t²)}(df/2, 1/2) / 2    for t >= 0
+
+    which is exact for every df, and returns the tail directly rather than as
+    ``1 - cdf``. The subtraction form cancels once the tail falls below about
+    1e-16, reporting a strongly significant correlation as exactly 0.
     """
     if df < 1:
         raise ValueError("Degrees of freedom must be at least 1")
 
-    # Special cases
     if math.isinf(t):
-        return 1.0 if t > 0 else 0.0
+        return 0.0 if t > 0 else 1.0
 
-    # x = df / (df + t * t)
+    tail = 0.5 * regularized_incomplete_beta(df / (df + t * t), df / 2, 0.5)
 
-    # Use regularized incomplete beta function
-    # P(T ≤ t) = 1/2 + (sgn(t) * (1 - I_x(df/2, 1/2)) / 2)
-    # where I_x is the regularized incomplete beta
+    # Below the centre the upper tail is the bulk of the distribution, where
+    # absolute accuracy is what matters and the subtraction is harmless.
+    return tail if t >= 0 else 1.0 - tail
 
-    # For simplicity, use a normal approximation for large df
-    if df > 30:
-        # For large df, t-distribution approaches standard normal
-        return standard_normal_cdf(t)
 
-    # For small df, use Series approximation
-    # This is a simplified implementation
-    p = math.atan2(t, math.sqrt(df)) / math.pi
-    if t >= 0:
-        return 0.5 + p
-    else:
-        return 0.5 + p
+def t_cdf(t: float, df: int) -> float:
+    """CDF of Student's t-distribution, P(T <= t).
+
+    By symmetry P(T <= t) = P(T > -t), so this is `t_sf` evaluated at -t: the
+    lower tail stays exact instead of being formed by subtraction.
+
+    Previously this was a normal approximation above df = 30 and the Cauchy CDF
+    below it — a different distribution entirely, wrong by 23% to 36% in the
+    body of the t-distribution at ordinary degrees of freedom, which inverted
+    the significance decision for strong correlations on small samples.
+    """
+    return t_sf(-t, df)
 
 
 def standard_normal_cdf(z: float) -> float:
@@ -150,18 +157,16 @@ def correlation_p_value(r: float, n: int, sided: str = "two") -> float:
 
     # Handle infinite t (perfect correlation)
     if math.isinf(t):
-        return 0.0
-
-    # Compute two-tailed p-value: P(|T| > |t|)
-    p_upper = 1.0 - t_cdf(abs(t), df)
+        # One-sided tests ask about a positive correlation, so a perfect
+        # negative one is the far end of the other tail, not evidence for it.
+        return 0.0 if sided == "two" or t > 0 else 1.0
 
     if sided == "two":
-        return 2.0 * p_upper
-    else:  # one-tailed
-        if t > 0:
-            return p_upper
-        else:
-            return 1.0 - p_upper
+        return t_sf_two_sided(t, df)
+
+    # One-tailed: the upper tail of the observed t, which t_sf gives directly
+    # for either sign.
+    return t_sf(t, df)
 
 
 def fisher_z_transform(r: float) -> float:
@@ -526,6 +531,26 @@ def format_number(x: float, precision: int) -> str:
     return fmt.format(x)
 
 
+# Smallest normal double; below this a tail has either underflowed to zero or
+# landed among the denormals, where digits are already lost.
+_MIN_TAIL = sys.float_info.min
+
+
+def format_p_value(value: float, precision: int) -> str:
+    """Format a p-value, keeping a small one legible.
+
+    Fixed-point rounding prints every strongly significant correlation as
+    ``0.000000``, which is indistinguishable from a p-value that genuinely
+    collapsed to zero. Anything that would round away is shown in scientific
+    notation instead, and anything below the smallest normal double as a bound.
+    """
+    if value < _MIN_TAIL:
+        return f"<{_MIN_TAIL:.0e}"
+    if value < 0.5 * 10.0**-precision:
+        return f"{value:.{precision}e}"
+    return f"{value:.{precision}f}"
+
+
 def interpret_correlation(r: float) -> str:
     """Provide interpretation of correlation strength."""
     abs_r = abs(r)
@@ -610,7 +635,9 @@ def main(argv: Optional[list[str]] = None) -> int:
             print(f"\nHypothesis test: H₀: ρ = 0 vs H₁: ρ ≠ 0 ({args.sided}-tailed)")
             print(f"t-statistic:                   {format_number(t_stat, precision)}")
             print(f"Degrees of freedom (df):       {n - 2}")
-            print(f"p-value:                       {format_number(p_value, precision)}")
+            print(
+                f"p-value:                       {format_p_value(p_value, precision)}"
+            )
             print(f"Significance level (α):        {format_number(alpha, precision)}")
 
             significant = p_value < alpha
