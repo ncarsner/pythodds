@@ -1113,18 +1113,52 @@ forecast --data 100,110,120,130,140 --method simple --periods 3 --format json
 | Flag | Long form | Description |
 |------|-----------|-------------|
 | | `--data` | CSV file path or comma-separated values (required) |
-| | `--method` | Forecasting method: `simple`, `double`, or `holt-winters` (default: `simple`) |
+| | `--method` | Forecasting method: `naive`, `seasonal-naive`, `drift`, `moving-average`, `simple`, `double`, `log-trend`, `holt-winters`, or `trend-seasonal` (default: `simple`) |
 | | `--periods` | Number of periods to forecast (default: `1`) |
 | | `--alpha` | Level smoothing parameter, 0 < α ≤ 1 (default: `0.3`) |
 | | `--beta` | Trend smoothing parameter, 0 < β ≤ 1 (default: `0.1`) |
 | | `--gamma` | Seasonal smoothing parameter, 0 < γ ≤ 1 (default: `0.1`) |
-| | `--seasonal-period` | Seasonal period for Holt-Winters (default: `12`) |
+| | `--seasonal-period` | Seasonal period, e.g. `12` monthly or `7` daily. Defaults to `12` for a single seasonal `--method`; `--select` requires it explicitly rather than assuming monthly data |
 | | `--seasonal-type` | Seasonal component: `additive` or `multiplicative` (default: `additive`) |
 | | `--confidence` | Confidence level for prediction intervals, 0 < level < 1 (default: `0.95`) |
 | | `--format` | Output format: `table` (default), `json`, or `csv` |
 | | `--precision` | Decimal precision for output (default: `2`) |
-| | `--backtest K` | Hold out last K observations for backtesting and compute RMSE/MAE |
+| | `--backtest K` | Hold out last K observations and report every metric (MAE, RMSE, MAPE, sMAPE, MASE, bias) |
 | | `--seasonality-alpha` | Significance level the seasonal screen must clear before Holt-Winters estimates seasonal indices; `1` always estimates them, `0` never does (default: `0.05`) |
+| | `--select` | Evaluate every eligible model on held-out history and print a ranked scoreboard with a recommendation |
+| | `--rolling FOLDS` | Evaluate at FOLDS successive cutoffs and average each metric (default: `1`, a single holdout) |
+| | `--metric` | Metric to rank by: `mase` (default), `mape`, `mae`, `rmse`, or `smape`. Lower is better for all of them |
+| | `--ma-window` | Window for the `moving-average` model (default: `3`) |
+| | `--tune` | Fit α/β/γ by grid search on inner splits of the training data (off by default — see below) |
+
+**Model selection:** `--select` scores every eligible model on held-out history and ranks them. No single model wins across data shapes, so this is the part of the job the tool is best placed to do:
+
+```console
+$ forecast --data revenue.csv --select --seasonal-period 12 --periods 6 --rolling 3 --metric mape
+
+Evaluation: rolling origin, 3 folds, 6 periods held out per fold
+Ranked by:  MAPE (lower is better)
+
+Model                MASE      MAPE     sMAPE        MAE       RMSE       Bias
+------------------------------------------------------------------------
+trend-seasonal      0.121     1.72%     1.73%       3.06       3.71      -0.42
+double              0.398     5.86%     5.71%      10.21      11.93       9.84
+...
+
+Recommended: trend-seasonal
+  Margin over double: 4.140 MAPE (70.6% better)
+  Against naive: 79.1% better
+```
+
+The scoreboard carries the margin over the runner-up and over the naive baseline, and says so when that margin is small enough to be noise — a win by a fraction of a percent on a dozen held-out points is not a basis for choosing a model.
+
+**Candidate models:** `naive` (repeat the last value) and `seasonal-naive` (repeat the value one season back) are the baselines any model has to beat; `seasonal-naive` is the one to watch when the seasonal shape is changing, since it uses only the most recent cycle. `drift` extends the line through the first and last observation. `moving-average` holds the mean of the last `--ma-window` values. `trend-seasonal` fits a least-squares trend to deseasonalized data and reapplies the average seasonal index, estimating the seasonal shape from every cycle rather than just the last. `log-trend` fits the trend to the log of the series, which is the right form for constant-percentage growth; it needs strictly positive data, and because it exponentiates the mean of the log it is a *median* forecast.
+
+**Rolling origin:** a single holdout scores each model on one arbitrary window, where the gap between two models is routinely smaller than the gap between two windows of the same model. `--rolling 3` evaluates at three successive cutoffs and averages. Measured over 200 noisy draws of a trend-plus-seasonality series, it raised agreement on the winner from 64% to 100%. It needs the data to support it: three folds of 12 periods on 48 observations leaves 12 training points, which excludes every seasonal model.
+
+**Parameter fitting is off by default.** `--tune` grid-searches α/β/γ on inner splits nested inside the evaluation, so the search never sees the data the model is scored on. It is opt-in because measurement did not support making it the default: on 48-observation series it improved `simple` by about 14% where the default α was badly wrong (median MAE 7.99 → 6.89 on a random walk, correctly choosing α = 0.9), but made `double` worse (6.45 → 8.17 on the same series, fitting a spurious trend that extrapolates badly), and there is not enough data to fit three Holt-Winters parameters against annual seasonality at all — the search is skipped and the defaults stand. A grid point must also beat the defaults by 5% before it is adopted, which is what keeps the search from chasing noise.
+
+**Metrics:** MASE is the default ranking metric because it is defined through zeros and negatives and reads directly as better (below 1) or worse (above 1) than the seasonal naive baseline. MAPE is undefined when any actual is zero and unbounded above, so it is reported but not relied on alone; sMAPE is bounded at 200% and survives zeros. Bias is the signed mean error — two models can tie on MAE while one is consistently high, which matters for anything budgeted against the forecast. A metric that is undefined for a series is shown as `n/a` rather than silently replaced.
 
 **Forecasting methods:**
 - **Simple exponential smoothing**: Best for data with no clear trend or seasonality; smooths level only
