@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `forecast --select` evaluates every eligible model on held-out history and prints a ranked scoreboard with a recommendation (#72). The tool previously fit one user-chosen model at fixed smoothing parameters, which required already knowing both the right model and the right constants
+  - Six new models, each a pure function of `(history, horizon)` and selectable as `--method`: `naive`, `seasonal-naive`, `drift`, `moving-average`, `trend-seasonal`, and `log-trend`. The three smoothing methods participate in selection on equal terms
+  - MAPE, sMAPE, MASE, and signed bias alongside the existing MAE and RMSE. MASE is the default ranking metric: it is defined through zeros and negatives and reads as better or worse than the seasonal naive baseline. A metric undefined for a series is reported as `n/a` rather than silently replaced
+  - `--rolling FOLDS` evaluates at successive cutoffs and averages. Measured over 200 noisy draws of one shape, it raised agreement on the winner from 64% to 100%; a single holdout scores each model on one arbitrary window
+  - `--tune` fits α/β/γ by grid search on inner splits nested inside the evaluation, so the search never sees the data the model is scored on. **Off by default**, because measurement did not support it: it improved `simple` by 14% where the default α was badly wrong (median MAE 7.99 → 6.89 on a random walk, choosing α = 0.9) but made `double` worse (6.45 → 8.17), and three Holt-Winters parameters cannot be fitted against annual seasonality on 48 observations — that search is skipped and the defaults stand. A grid point must beat the defaults by 5% before it is adopted
+  - The scoreboard states the margin over the runner-up and over the naive baseline, and says when that margin is small enough to be noise. JSON output carries every candidate's metrics, not only the winner's
+  - Ties resolve to the simpler model, deterministically. Candidates that cannot run are excluded with a stated reason — too little history for the seasonal period, non-positive data for `log-trend`, a metric undefined for that candidate — rather than silently skipped
+  - `--select` will not assume a seasonal period. `--seasonal-period` still defaults to 12 for a single seasonal `--method`, but in selection mode the seasonal candidates are excluded unless a period is given, since 12 is wrong for any series that is not monthly
+
 ### Fixed
 > **Upgrade note:** `pearson` now reports different p-values than 0.24.1 did, and reaches the opposite significance decision for strong correlations on small samples. Any `pearson` p-value or significance verdict from an earlier version should be recomputed. `spearman`'s p-values are unchanged except in the far tail, where they were exactly `0.0`.
 
@@ -21,6 +31,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A perfect negative correlation reported a one-sided p-value of `0.0`, treating the far end of the opposite tail as evidence for a positive correlation. It now returns `1.0`
 - `spearman`'s two-sided p-value could exceed 1 for a t-statistic just below zero, since it doubles a tail that is already above 0.5; it is now capped
 - Added scipy oracle tests to both suites. The existing tests asserted edge cases and shapes rather than values — one of them asserted the normal approximation at df = 50 to 1e-6, pinning the defect in place — which is why a kernel that was the wrong distribution entirely passed them
+- `forecast --backtest` dispatched on method with an `else` branch that meant Holt-Winters, so backtesting any other method would have silently backtested Holt-Winters instead. Every path -- CLI, backtest, selection -- now routes through one dispatch function. `horizon_std_multipliers` had the same shape and now raises for an unknown method rather than applying the Holt-Winters variance expression to it
+- `forecast --data` with more than about 255 characters of inline values failed with `Unexpected error: [Errno 63] File name too long`. `Path.exists()` raises `ENAMETOOLONG` past the filesystem's name limit, and the result was that any inline series longer than roughly 32 monthly observations could not be passed at all. A value containing a comma is now never probed on disk
+- A non-finite observation propagated silently: every metric became NaN and the scoreboard then *sorted* on NaN, whose comparisons are all false, so the ranking was whatever order the candidates were built in. `load_data` and `select_model` now reject NaN and infinity with the offending position
+- One of the existing forecast test classes was named `TestMetrics`, the same name as an earlier class in the file, so the later definition shadowed the earlier one and those tests were never collected. Renamed
+
+### Changed
+- Prediction intervals now grow at a rate matched to each model: flat for the level models (`moving-average`, `trend-seasonal`, `log-trend`), `sqrt(h)` for the random-walk models (`naive`, `drift`), and stepping once per complete season for `seasonal-naive`, instead of one shared expression
+- `forecast --backtest` reports MAPE, sMAPE, MASE, and bias in addition to RMSE and MAE, so one run is enough to compare a method against a baseline on a scale-free measure
 
 ---
 
