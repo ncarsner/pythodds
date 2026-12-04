@@ -24,6 +24,9 @@ import math
 import sys
 from typing import Tuple
 
+from src.utils.anova import t_sf, t_sf_two_sided
+from src.utils.chi_squared import chi2_sf
+
 
 def erfinv_approx(x: float) -> float:
     """
@@ -48,9 +51,25 @@ def erfinv_approx(x: float) -> float:
 def normal_cdf(z: float) -> float:
     """
     Cumulative distribution function for standard normal distribution.
-    P(Z <= z) using error function.
+    P(Z <= z) using the complementary error function.
+
+    `0.5 * (1 + erf(z / sqrt(2)))` is the same quantity, but `erf` approaches
+    -1 for negative z, so adding 1 cancels: it reaches exactly 0.0 near
+    z = -39 while the true probability is about 1e-331. `erfc` has no such
+    cancellation on either side.
     """
-    return 0.5 * (1.0 + math.erf(z / math.sqrt(2.0)))
+    return 0.5 * math.erfc(-z / math.sqrt(2.0))
+
+
+def normal_sf(z: float) -> float:
+    """
+    Upper-tail probability P(Z > z) for the standard normal distribution.
+
+    Taken directly rather than as `1 - normal_cdf(z)`, which has bounded
+    absolute but unbounded relative error and collapses to exactly 0.0 from
+    about z = 8.3 onward.
+    """
+    return 0.5 * math.erfc(z / math.sqrt(2.0))
 
 
 def normal_quantile(p: float) -> float:
@@ -93,20 +112,6 @@ def t_quantile_approx(p: float, df: int) -> float:
     return t
 
 
-def chi2_cdf_approx(x: float, df: int) -> float:
-    """
-    Approximate chi-squared CDF using Wilson-Hilferty transformation.
-    """
-    if x <= 0:
-        return 0.0
-    if df <= 0:
-        raise ValueError(f"Degrees of freedom must be positive, got {df}")
-
-    # Wilson-Hilferty transformation
-    w = ((x / df) ** (1 / 3) - (1 - 2 / (9 * df))) / math.sqrt(2 / (9 * df))
-    return normal_cdf(w)
-
-
 def binomial_pmf(n: int, k: int, p: float) -> float:
     """
     Probability mass function P(X = k) for Binomial(n, p).
@@ -134,12 +139,26 @@ def binomial_pmf(n: int, k: int, p: float) -> float:
 
 
 def binomial_cdf_le(n: int, k: int, p: float) -> float:
-    """Cumulative distribution P(X <= k) for Binomial(n, p)."""
+    """Cumulative distribution P(X <= k) for Binomial(n, p).
+
+    Clamped to [0, 1]: summing many PMF terms accumulates rounding, and the
+    total can land just above 1 (1.0000000000000755 at n=200, k=180), which
+    the `less` branch of the exact test would report as a p-value above 1.
+    """
     if k < 0:
         return 0.0
     if k >= n:
         return 1.0
-    return sum(binomial_pmf(n, i, p) for i in range(0, k + 1))
+    return min(1.0, sum(binomial_pmf(n, i, p) for i in range(0, k + 1)))
+
+
+def binomial_sf_ge(n: int, k: int, p: float) -> float:
+    """Upper-tail probability P(X >= k) for Binomial(n, p)."""
+    if k <= 0:
+        return 1.0
+    if k > n:
+        return 0.0
+    return min(1.0, sum(binomial_pmf(n, i, p) for i in range(k, n + 1)))
 
 
 def z_test_proportion(
@@ -174,11 +193,11 @@ def z_test_proportion(
 
     # Calculate p-value based on sidedness
     if sided == "two":
-        p_value = 2 * (1 - normal_cdf(abs(z_stat)))
+        p_value = min(1.0, 2 * normal_sf(abs(z_stat)))
     elif sided == "less":
-        p_value = normal_cdf(z_stat)
+        p_value = normal_sf(-z_stat)
     elif sided == "greater":
-        p_value = 1 - normal_cdf(z_stat)
+        p_value = normal_sf(z_stat)
     else:
         raise ValueError(f"sided must be 'two', 'less', or 'greater', got {sided}")
 
@@ -211,15 +230,23 @@ def binomial_exact_test(
     if sided == "less":
         p_value = binomial_cdf_le(n, k, p0)
     elif sided == "greater":
-        p_value = 1 - binomial_cdf_le(n, k - 1, p0) if k > 0 else 1.0
+        # Summed directly. `1 - binomial_cdf_le(n, k - 1, p0)` is the same
+        # quantity in exact arithmetic, but subtracting a number near 1 leaves
+        # only the rounding error of the sum: at n=200, k=180 it returned
+        # -7.5e-14 for a true 1.1e-33, a negative probability that the CLI
+        # then reported as significant. The upper tail is a finite sum of the
+        # same terms, so there is nothing to gain by subtracting.
+        p_value = binomial_sf_ge(n, k, p0)
     elif sided == "two":
-        # Two-tailed: sum probabilities of outcomes as or more extreme than observed
+        # Every outcome no more likely than the observed one. The comparison
+        # needs a *relative* tolerance: an absolute one admits every outcome
+        # whose probability is below it, so with p_k = 7.1e-82 (n=500, k=450)
+        # a 1e-10 slack swept in the whole moderate tail and returned 3.9e-10
+        # for a true 1.6e-81, 71 orders of magnitude high.
         p_k = binomial_pmf(n, k, p0)
-        p_value = sum(
-            binomial_pmf(n, i, p0)
-            for i in range(n + 1)
-            if binomial_pmf(n, i, p0) <= p_k + 1e-10
-        )
+        probabilities = [binomial_pmf(n, i, p0) for i in range(n + 1)]
+        cutoff = p_k * (1.0 + 1e-7)
+        p_value = min(1.0, sum(q for q in probabilities if q <= cutoff))
     else:
         raise ValueError(f"sided must be 'two', 'less', or 'greater', got {sided}")
 
@@ -250,7 +277,7 @@ def chi2_goodness_of_fit(
 
     chi2_stat = sum((o - e) ** 2 / e for o, e in zip(observed, expected))
     df = len(observed) - 1
-    p_value = 1 - chi2_cdf_approx(chi2_stat, df)
+    p_value = chi2_sf(chi2_stat, df)
 
     return chi2_stat, p_value
 
@@ -287,17 +314,17 @@ def t_test_mean(
     else:
         se = std / math.sqrt(n)
         t_stat = (mean - mu0) / se
+        df = n - 1
 
-        # df = n - 1
-
-        # Calculate p-value
+        # Student's t with n - 1 degrees of freedom. The normal distribution
+        # that stood here is the df -> infinity limit, so it understated every
+        # p-value: 81% low at n = 5, and still 12% low at n = 100.
         if sided == "two":
-            # Two-tailed: P(|T| >= |t|)
-            p_value = 2 * (1 - normal_cdf(abs(t_stat)))
+            p_value = t_sf_two_sided(t_stat, df)
         elif sided == "less":
-            p_value = normal_cdf(t_stat)
+            p_value = t_sf(-t_stat, df)
         elif sided == "greater":
-            p_value = 1 - normal_cdf(t_stat)
+            p_value = t_sf(t_stat, df)
         else:
             raise ValueError(f"sided must be 'two', 'less', or 'greater', got {sided}")
 
@@ -310,6 +337,26 @@ def cohen_d(p_hat: float, p0: float) -> float:
     h = 2 * (arcsin(sqrt(p_hat)) - arcsin(sqrt(p0)))
     """
     return 2 * (math.asin(math.sqrt(p_hat)) - math.asin(math.sqrt(p0)))
+
+
+# Smallest normal double; below this a tail has either underflowed to zero or
+# landed among the denormals, where digits are already lost.
+_MIN_TAIL = sys.float_info.min
+
+
+def format_p_value(value: float, precision: int) -> str:
+    """Format a p-value, keeping a small one legible.
+
+    Fixed-point rounding prints every strongly significant result as
+    `0.000000`, which cannot be told apart from a p-value that collapsed to
+    zero outright. Anything that would round away is shown in scientific
+    notation instead, and anything below the smallest normal double as a bound.
+    """
+    if value < _MIN_TAIL:
+        return f"<{_MIN_TAIL:.0e}"
+    if value < 0.5 * 10.0**-precision:
+        return f"{value:.{precision}e}"
+    return f"{value:.{precision}f}"
 
 
 def parse_args() -> argparse.Namespace:
@@ -537,7 +584,7 @@ def main() -> int:
         start, end = args.sweep_alpha
         print(f"{test_name} - Alpha Sweep")
         print(f"Test statistic ({stat_name}): {test_stat:.{args.precision}f}")
-        print(f"p-value: {p_value:.{args.precision}f}")
+        print(f"p-value: {format_p_value(p_value, args.precision)}")
         print()
         print(f"{'Alpha':>8}  {'Reject H0':>10}")
         print("-" * 20)
@@ -571,6 +618,7 @@ def main() -> int:
             f"Sample: n = {args.n}, mean = {args.mean:.{args.precision}f}, std = {args.std:.{args.precision}f}"
         )
         print(f"Null hypothesis: H₀: μ = {args.mu0}")
+        print(f"df = {args.n - 1}")
     elif args.test == "chi2":
         print(f"Observed:  {', '.join(f'{x:.1f}' for x in observed)}")
         print(f"Expected:  {', '.join(f'{x:.1f}' for x in expected)}")
@@ -578,7 +626,7 @@ def main() -> int:
 
     print()
     print(f"Test statistic: {stat_name} = {test_stat:.{args.precision}f}")
-    print(f"p-value: {p_value:.{args.precision}f}")
+    print(f"p-value: {format_p_value(p_value, args.precision)}")
 
     # Display effect size if available
     if effect_size is not None:

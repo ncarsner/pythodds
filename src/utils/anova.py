@@ -179,6 +179,33 @@ def f_sf(f_stat: float, df1: int, df2: int) -> float:
     return regularized_incomplete_beta(df2 / (df2 + df1 * f_stat), df2 / 2, df1 / 2)
 
 
+def t_sf(t_stat: float, df: float) -> float:
+    """One-sided upper-tail probability P(T > t_stat) for Student's t(df).
+
+    Evaluated from the incomplete-beta identity
+    ``P(T > t) = I_{df/(df+t^2)}(df/2, 1/2) / 2`` for ``t >= 0``, and by
+    symmetry below zero. The tail is computed directly rather than as
+    ``1 - cdf``, so its relative accuracy holds into the far tail instead of
+    cancelling to zero once the tail drops below about 1e-16.
+
+    Args:
+        t_stat: Observed t-statistic.
+        df: Degrees of freedom; must be > 0.
+
+    Returns:
+        Upper-tail probability in [0, 1].
+
+    Raises:
+        ValueError: If ``df`` <= 0.
+    """
+    if df <= 0:
+        raise ValueError(f"df must be > 0, got {df}")
+    if math.isinf(t_stat):
+        return 0.0 if t_stat > 0 else 1.0
+    tail = 0.5 * regularized_incomplete_beta(df / (df + t_stat * t_stat), df / 2, 0.5)
+    return tail if t_stat >= 0 else 1.0 - tail
+
+
 def t_sf_two_sided(t_stat: float, df: float) -> float:
     """Two-sided p-value P(|T| > |t_stat|) for Student's t(df).
 

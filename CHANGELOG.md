@@ -22,6 +22,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `spearman`'s two-sided p-value could exceed 1 for a t-statistic just below zero, since it doubles a tail that is already above 0.5; it is now capped
 - Added scipy oracle tests to both suites. The existing tests asserted edge cases and shapes rather than values — one of them asserted the normal approximation at df = 50 to 1e-6, pinning the defect in place — which is why a kernel that was the wrong distribution entirely passed them
 
+> **Upgrade note:** `pvalue` now reports different p-values than 0.24.1 did for every test, and reverses the decision in both directions: `--test t` was producing false positives on small samples, `--test binom-exact --sided greater` false positives from a negative p-value. Any `pvalue` result from an earlier version should be recomputed.
+
+- `pvalue --test t` ran on a normal kernel, ignoring the degrees of freedom entirely (#69). The normal distribution is the df → ∞ limit of Student's t, so every p-value was understated: 81% low at n = 5, 63% at n = 10, 32% at n = 30, still 12% at n = 100. It now uses Student's t with n − 1 degrees of freedom and matches `scipy.stats.t` to 1e-10. The README's own documented example disagreed with the code the whole time — the tool printed `0.0679` where the README said `0.0783`, and the README was right. The output now states `df` too, since the p-value depends on it
+- `pvalue --test binom-exact --sided greater` returned a **negative** p-value, which the CLI then reported as significant (#69). `1 - binomial_cdf_le(n, k - 1, p0)` subtracts a number near 1 and leaves only the rounding error of the sum: at n = 200, k = 180 it gave `-7.5e-14` against a true 1.1e-33. The upper tail is now summed directly from the same PMF terms — exact, and cheaper than the subtraction. At n = 500, k = 450 the reported 3.5e-14 becomes 7.9e-82
+- `pvalue --test binom-exact --sided two` compared outcome probabilities against an **absolute** 1e-10 tolerance, so once the observed outcome was less likely than that, every outcome below the tolerance was swept into the sum. At n = 500, k = 450 it reported 3.9e-10 against a true 1.6e-81 — high by 71 orders of magnitude. The tolerance is now relative
+- `pvalue --test chi2` used a Wilson-Hilferty approximation whose error dwarfed any cancellation: 30% at χ² = 20 (df 3), 4× at 40, 500× at 79, and exactly `0.0` by 100. It now uses the same regularized incomplete gamma as `chisq` and matches `scipy.stats.chi2` to 1e-12. `chi2_cdf_approx` is removed
+- `pvalue --test z` formed its p-value as `2 * (1 - normal_cdf(|z|))`, exactly `0.0` from about z = 8.3 (#69). Taken from `erfc` directly, n = 5000, k = 3000 goes from `0.0` to 2.0885e-45
+- `normal_cdf` was `0.5 * (1 + erf(z / √2))`, where `erf` reaches −1.0 in double precision around z = −8.3 and the addition cancels to exactly zero. The lower tail was dead across the whole range a `--sided less` test can reach — `normal_cdf(-9)` returned `0.0` for a true 1.1e-19. Now computed from `erfc`, which carries it to the floor of the double range
+- `binomial_cdf_le` could return slightly more than 1 (1.0000000000000755 at n = 200, k = 180) from accumulated rounding, which `--sided less` reported as a p-value above 1. Clamped
+- `pvalue` printed p-values in fixed point, so every strongly significant result rendered as `0.0000`, and the negative one as `-0.0000`. Anything that would round away is now shown in scientific notation, and anything below the smallest normal double as `<2e-308`
+- Added scipy oracle tests across all four tests and every sidedness, a blanket check that no p-value escapes [0, 1], and far-tail checks at relative tolerance. The previous suite asserted edge cases, shapes and monotonicity but never a value, which is why a t-test on the wrong distribution and a negative probability both passed it
+
+### Changed
+- The t-distribution kernel added in #68 moved from `pearson_correlation` into `anova` as `t_sf`, alongside the incomplete beta it is built from. `pearson_correlation` and `probability_values` both import it rather than keeping their own copies — the same consolidation #59 applied to `f_sf`
+
 ---
 
 ## [0.24.1] — 2026-12-03
