@@ -569,6 +569,7 @@ pearson --x 1,2,3,4 --y 2,4,6,8 --precision 4
 - **r²**: Coefficient of determination (proportion of variance explained)
 - **Interpretation**: Qualitative description of correlation strength and direction
 - **Hypothesis test** (if `--alpha` provided): t-statistic, p-value, significance result
+  - The p-value is evaluated from the t-distribution's incomplete-beta tail, exact at every degrees of freedom, and taken as a tail rather than as `1 - cdf`, so a strongly significant correlation keeps its digits instead of collapsing to zero. A value too small to show in fixed point is printed in scientific notation.
 - **Confidence interval** (if `--alpha` provided): CI for population correlation ρ using Fisher Z-transformation
 
 </details>
@@ -624,6 +625,7 @@ spearman --x 1,2,2,3,4 --y 1,2,3,4,5 --show-ranks --precision 3
 - **Interpretation**: Qualitative description of correlation strength and direction
 - **Rank table** (if `--show-ranks` provided): Original values and their assigned ranks
 - **Hypothesis test** (if `--alpha` provided): t-statistic, p-value, significance result
+  - The p-value is taken from scipy's survival function rather than as `1 - cdf`, so the far tail keeps its digits; a value too small to show in fixed point is printed in scientific notation.
 - **Confidence interval** (if `--alpha` provided): CI for population correlation ρ using Fisher Z-transformation
 
 **When to use Spearman vs. Pearson:**
