@@ -21,6 +21,7 @@ from src.utils.anova import (
     studentized_range_cdf,
     studentized_range_ppf,
     studentized_range_sf,
+    t_sf,
     t_sf_two_sided,
     tukey_hsd,
     validate,
@@ -849,3 +850,64 @@ def test_table_shows_a_small_p_value_instead_of_rounding_it_away(capsys):
     assert "1.4394e-19" in out
     assert "3.6114e-23" in out
     assert "1.5101e-19" in out
+
+
+class TestTSurvivalFunction:
+    """`t_sf` is the shared t-distribution kernel (#68, #69).
+
+    `pearson_correlation` and `probability_values` both import it, so it is
+    tested here against scipy rather than only through its callers.
+    """
+
+    @pytest.mark.parametrize(
+        "t_stat,df",
+        [
+            (0.0, 1),
+            (1.0, 1),
+            (1.0, 5),
+            (2.0, 10),
+            (1.0, 30),
+            (1.0, 31),
+            (2.5, 60),
+            (-1.5, 7),
+            (-3.0, 15),
+            (0.5, 3),
+            (8.0, 20),
+            (20.0, 100),
+        ],
+    )
+    def test_matches_scipy(self, t_stat, df):
+        scipy_stats = pytest.importorskip("scipy.stats")
+        assert t_sf(t_stat, df) == pytest.approx(
+            scipy_stats.t.sf(t_stat, df), rel=1e-12
+        )
+
+    def test_far_tail_keeps_relative_accuracy(self):
+        """A tail taken directly, not as 1 - cdf."""
+        scipy_stats = pytest.importorskip("scipy.stats")
+        for t_stat, df in ((30.0, 10), (50.0, 40), (100.0, 5)):
+            value = t_sf(t_stat, df)
+            assert value > 0.0
+            assert value == pytest.approx(scipy_stats.t.sf(t_stat, df), rel=1e-10)
+
+    def test_symmetry(self):
+        for t_stat, df in ((1.3, 11), (0.7, 4), (2.2, 40)):
+            assert t_sf(t_stat, df) + t_sf(-t_stat, df) == pytest.approx(1.0, abs=1e-14)
+
+    def test_zero_is_one_half(self):
+        assert t_sf(0.0, 7) == pytest.approx(0.5, abs=1e-15)
+
+    def test_infinite_t(self):
+        assert t_sf(float("inf"), 10) == 0.0
+        assert t_sf(float("-inf"), 10) == 1.0
+
+    def test_rejects_non_positive_df(self):
+        for df in (0, -1, -0.5):
+            with pytest.raises(ValueError, match="df must be > 0"):
+                t_sf(1.0, df)
+
+    def test_agrees_with_the_two_sided_form(self):
+        for t_stat, df in ((1.0, 5), (2.5, 12), (6.0, 30)):
+            assert t_sf_two_sided(t_stat, df) == pytest.approx(
+                2 * t_sf(abs(t_stat), df), rel=1e-12
+            )

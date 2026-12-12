@@ -199,7 +199,7 @@ def test_main_one_tailed_test():
 
 def test_t_cdf_invalid_df():
     """Test t_cdf raises error for invalid degrees of freedom."""
-    with pytest.raises(ValueError, match="Degrees of freedom must be at least 1"):
+    with pytest.raises(ValueError, match="df must be > 0"):
         t_cdf(1.5, 0)
 
 
@@ -452,7 +452,7 @@ class TestTKernelAgainstScipy:
             assert t_sf(t, df) + t_cdf(t, df) == pytest.approx(1.0, abs=1e-14)
 
     def test_t_sf_rejects_invalid_df(self):
-        with pytest.raises(ValueError, match="Degrees of freedom must be at least 1"):
+        with pytest.raises(ValueError, match="df must be > 0"):
             t_sf(1.0, 0)
 
     def test_t_sf_handles_infinite_t(self):

@@ -7,7 +7,7 @@ import math
 import sys
 from typing import Optional, Sequence
 
-from src.utils.anova import regularized_incomplete_beta, t_sf_two_sided
+from src.utils.anova import t_sf, t_sf_two_sided
 
 """Command-line utility to compute Pearson correlation coefficient.
 
@@ -96,30 +96,6 @@ def correlation_t_statistic(r: float, n: int) -> float:
     df = n - 2
     t = r * math.sqrt(df) / math.sqrt(1 - r * r)
     return t
-
-
-def t_sf(t: float, df: int) -> float:
-    """Upper-tail probability P(T > t) for Student's t(df).
-
-    Evaluated from the incomplete-beta identity
-
-        P(T > t) = I_{df / (df + t²)}(df/2, 1/2) / 2    for t >= 0
-
-    which is exact for every df, and returns the tail directly rather than as
-    ``1 - cdf``. The subtraction form cancels once the tail falls below about
-    1e-16, reporting a strongly significant correlation as exactly 0.
-    """
-    if df < 1:
-        raise ValueError("Degrees of freedom must be at least 1")
-
-    if math.isinf(t):
-        return 0.0 if t > 0 else 1.0
-
-    tail = 0.5 * regularized_incomplete_beta(df / (df + t * t), df / 2, 0.5)
-
-    # Below the centre the upper tail is the bulk of the distribution, where
-    # absolute accuracy is what matters and the subtraction is harmless.
-    return tail if t >= 0 else 1.0 - tail
 
 
 def t_cdf(t: float, df: int) -> float:

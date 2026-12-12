@@ -13,6 +13,7 @@ Tests cover:
 """
 
 import io
+import math
 import sys
 from unittest.mock import patch
 
@@ -22,11 +23,14 @@ from src.utils.probability_values import (
     binomial_cdf_le,
     binomial_exact_test,
     binomial_pmf,
-    chi2_cdf_approx,
+    binomial_sf_ge,
     chi2_goodness_of_fit,
     erfinv_approx,
+    format_p_value,
     main,
+    normal_cdf,
     normal_quantile,
+    normal_sf,
     parse_args,
     t_quantile_approx,
     t_test_mean,
@@ -113,10 +117,16 @@ def test_t_quantile_invalid_df(df):
         t_quantile_approx(0.5, df)
 
 
-def test_chi2_cdf_invalid_df():
-    """Test chi-squared CDF raises error for invalid df."""
-    with pytest.raises(ValueError, match="Degrees of freedom must be positive"):
-        chi2_cdf_approx(1.0, 0)
+def test_chi2_goodness_of_fit_rejects_single_category():
+    """A one-category test has df = 0 and no chi-square distribution.
+
+    This replaces a test of `chi2_cdf_approx`, the Wilson-Hilferty
+    approximation removed in #69. That function's own df guard is no longer
+    reachable from the CLI; what matters is that the test itself refuses a
+    degenerate input rather than reporting a p-value for df = 0.
+    """
+    with pytest.raises(ValueError):
+        chi2_goodness_of_fit([10.0], [10.0])
 
 
 # --- Test binomial functions ---
@@ -861,3 +871,325 @@ def test_main_chi2_parsing_error():
     finally:
         sys.argv = original_argv
         sys.stdout = original_stdout
+
+
+# ---------------------------------------------------------------------------
+# Oracle tests for the four kernels (#69)
+#
+# The suite above passes on the pre-#69 code: it asserts edge cases, shapes
+# and monotonicity, never a value. That is why a t-test running on a normal
+# kernel, a negative binomial p-value, and a chi-square tail 500x off all
+# survived it.
+# ---------------------------------------------------------------------------
+
+
+class TestTTestAgainstScipy:
+    """`t_test_mean` used `normal_cdf`, i.e. the df -> infinity limit."""
+
+    @pytest.mark.parametrize("n", [3, 5, 10, 30, 100, 1000])
+    @pytest.mark.parametrize("sided", ["two", "less", "greater"])
+    def test_matches_scipy_t_distribution(self, n, sided):
+        scipy_stats = pytest.importorskip("scipy.stats")
+        mean, std, mu0 = 12.5, 2.0, 11.0
+
+        t_stat, p = t_test_mean(mean, std, n, mu0, sided)
+
+        df = n - 1
+        if sided == "two":
+            expected = 2 * scipy_stats.t.sf(abs(t_stat), df)
+        elif sided == "greater":
+            expected = scipy_stats.t.sf(t_stat, df)
+        else:
+            expected = scipy_stats.t.cdf(t_stat, df)
+        assert p == pytest.approx(expected, rel=1e-10)
+
+    def test_is_not_the_normal_approximation(self):
+        """A normal kernel understates the p-value at every finite df."""
+        scipy_stats = pytest.importorskip("scipy.stats")
+        t_stat, p = t_test_mean(12.5, 2.0, 5, 10.26, "two")
+
+        normal_answer = 2 * scipy_stats.norm.sf(abs(t_stat))
+        assert p > normal_answer
+        # At n = 5 the old code was 81% low; nothing within 10% can be normal.
+        assert abs(p - normal_answer) / p > 0.10
+
+    def test_small_samples_are_the_worst_case(self):
+        """Error from using a normal kernel grows as n shrinks."""
+        scipy_stats = pytest.importorskip("scipy.stats")
+        for n in (5, 10, 30, 100):
+            t_stat, p = t_test_mean(12.5, 2.0, n, 11.0, "two")
+            assert p == pytest.approx(
+                2 * scipy_stats.t.sf(abs(t_stat), n - 1), rel=1e-10
+            )
+
+    def test_zero_variance_edges_are_unchanged(self):
+        assert t_test_mean(5.0, 0.0, 10, 5.0, "two") == (0.0, 1.0)
+        t_stat, p = t_test_mean(5.0, 0.0, 10, 4.0, "two")
+        assert t_stat == float("inf") and p == 0.0
+
+    def test_df_reaches_the_cli(self, capsys):
+        """The p-value depends on df, so the output states it."""
+        main_args = [
+            "pvalue",
+            "--test",
+            "t",
+            "--n",
+            "12",
+            "--mean",
+            "12.5",
+            "--std",
+            "2.0",
+            "--mu0",
+            "11.0",
+        ]
+        with patch.object(sys, "argv", main_args):
+            main()
+        assert "df = 11" in capsys.readouterr().out
+
+
+class TestBinomialExactAgainstScipy:
+    """Both tails of an *exact* test must be exact."""
+
+    @pytest.mark.parametrize(
+        "n,k", [(20, 18), (100, 90), (200, 180), (500, 450), (50, 25), (30, 5)]
+    )
+    @pytest.mark.parametrize("sided", ["two", "less", "greater"])
+    def test_matches_scipy_binomtest(self, n, k, sided):
+        scipy_stats = pytest.importorskip("scipy.stats")
+        alternative = {"two": "two-sided", "less": "less", "greater": "greater"}[sided]
+
+        _, p = binomial_exact_test(n, k, 0.5, sided)
+        expected = scipy_stats.binomtest(k, n, 0.5, alternative=alternative).pvalue
+
+        assert p == pytest.approx(expected, rel=1e-9)
+
+    @pytest.mark.parametrize(
+        "n,k,sided",
+        [
+            (200, 180, "greater"),
+            (500, 450, "greater"),
+            (100, 90, "greater"),
+            (200, 180, "two"),
+            (500, 450, "two"),
+        ],
+    )
+    def test_p_value_is_a_probability(self, n, k, sided):
+        """`1 - cdf` returned -7.5e-14 here; a negative p read as significant."""
+        _, p = binomial_exact_test(n, k, 0.5, sided)
+        assert 0.0 <= p <= 1.0
+        assert p > 0.0
+
+    def test_two_sided_tolerance_is_relative(self):
+        """An absolute 1e-10 slack swept in every outcome below it.
+
+        At n = 500, k = 450 the observed outcome has probability 7.1e-82, so
+        an absolute tolerance admitted the whole moderate tail and reported
+        3.9e-10 against a true 1.6e-81 -- 71 orders of magnitude high.
+        """
+        scipy_stats = pytest.importorskip("scipy.stats")
+        _, p = binomial_exact_test(500, 450, 0.5, "two")
+        assert p == pytest.approx(
+            scipy_stats.binomtest(450, 500, 0.5, alternative="two-sided").pvalue,
+            rel=1e-9,
+        )
+        assert p < 1e-80
+
+    def test_two_sided_still_includes_ties(self):
+        """A symmetric case: both tails have equal-probability outcomes."""
+        scipy_stats = pytest.importorskip("scipy.stats")
+        for n, k in ((10, 8), (20, 15), (7, 6)):
+            _, p = binomial_exact_test(n, k, 0.5, "two")
+            assert p == pytest.approx(
+                scipy_stats.binomtest(k, n, 0.5, alternative="two-sided").pvalue,
+                rel=1e-12,
+            )
+
+    def test_upper_tail_helper_edges(self):
+        assert binomial_sf_ge(10, 0, 0.5) == 1.0
+        assert binomial_sf_ge(10, 11, 0.5) == 0.0
+        assert binomial_sf_ge(10, 1, 0.5) == pytest.approx(1 - 0.5**10, rel=1e-15)
+
+    def test_tails_sum_to_one_plus_the_point_mass(self):
+        for n, k in ((50, 30), (200, 180), (17, 9)):
+            lower = binomial_cdf_le(n, k, 0.3)
+            upper = binomial_sf_ge(n, k, 0.3)
+            point = binomial_pmf(n, k, 0.3)
+            assert lower + upper - point == pytest.approx(1.0, abs=1e-12)
+
+
+class TestChiSquareAgainstScipy:
+    """Wilson-Hilferty was replaced by the exact regularized gamma."""
+
+    @pytest.mark.parametrize(
+        "observed,expected",
+        [
+            ([20.0, 30.0, 25.0, 25.0], [25.0, 25.0, 25.0, 25.0]),
+            ([10.0, 10.0, 80.0], [100 / 3] * 3),
+            ([50.0, 50.0], [40.0, 60.0]),
+            ([5.0, 8.0, 9.0, 8.0, 10.0, 20.0], [10.0] * 6),
+        ],
+    )
+    def test_matches_scipy_chisquare(self, observed, expected):
+        scipy_stats = pytest.importorskip("scipy.stats")
+        stat, p = chi2_goodness_of_fit(observed, expected)
+        ref = scipy_stats.chisquare(observed, expected)
+
+        assert stat == pytest.approx(ref.statistic, rel=1e-12)
+        assert p == pytest.approx(ref.pvalue, rel=1e-10)
+
+    @pytest.mark.parametrize("x,df", [(10, 3), (20, 3), (40, 3), (79, 3), (100, 3)])
+    def test_far_tail_keeps_relative_accuracy(self, x, df):
+        """Wilson-Hilferty was 30% off at x=20, 4x at x=40, 500x at x=79."""
+        scipy_stats = pytest.importorskip("scipy.stats")
+        from src.utils.chi_squared import chi2_sf
+
+        assert chi2_sf(x, df) == pytest.approx(scipy_stats.chi2.sf(x, df), rel=1e-12)
+
+    def test_an_extreme_table_does_not_collapse(self):
+        """df=3, chi2=100 returned exactly 0.0 before."""
+        scipy_stats = pytest.importorskip("scipy.stats")
+        observed = [0.0, 0.0, 0.0, 100.0]
+        expected = [25.0, 25.0, 25.0, 25.0]
+        stat, p = chi2_goodness_of_fit(observed, expected)
+
+        assert p > 0.0
+        assert p == pytest.approx(
+            scipy_stats.chi2.sf(stat, len(observed) - 1), rel=1e-10
+        )
+
+
+class TestZTestAgainstScipy:
+    """`2 * (1 - normal_cdf(|z|))` collapsed from about z = 8.3."""
+
+    @pytest.mark.parametrize(
+        "n,k", [(100, 60), (1000, 600), (2000, 1200), (5000, 3000), (50, 20)]
+    )
+    @pytest.mark.parametrize("sided", ["two", "less", "greater"])
+    def test_matches_scipy(self, n, k, sided):
+        scipy_stats = pytest.importorskip("scipy.stats")
+        z, p = z_test_proportion(n, k, 0.5, sided)
+
+        if sided == "two":
+            expected = 2 * scipy_stats.norm.sf(abs(z))
+        elif sided == "greater":
+            expected = scipy_stats.norm.sf(z)
+        else:
+            expected = scipy_stats.norm.cdf(z)
+        assert p == pytest.approx(expected, rel=1e-10)
+
+    @pytest.mark.parametrize("n,k", [(2000, 1200), (5000, 3000), (10000, 6000)])
+    def test_far_tail_does_not_collapse(self, n, k):
+        _, p = z_test_proportion(n, k, 0.5, "two")
+        assert p > 0.0
+
+    def test_lower_tail_does_not_collapse_either(self):
+        """`normal_cdf` was `0.5 * (1 + erf(z / sqrt(2)))`.
+
+        `erf` reaches -1.0 exactly in double precision around z = -8.3, so
+        adding 1 gave exactly 0.0 from there down -- the lower tail was dead
+        well inside the range a `--sided less` test reaches. The erfc form
+        carries it to the floor of the double range instead.
+        """
+        scipy_stats = pytest.importorskip("scipy.stats")
+        for z in (-9.0, -20.0, -30.0, -36.0):
+            assert normal_cdf(z) == pytest.approx(scipy_stats.norm.cdf(z), rel=1e-12)
+            assert normal_cdf(z) > 0.0
+
+        # Where the old form had already failed: true value 1.13e-19.
+        assert normal_cdf(-9.0) == pytest.approx(1.1286e-19, rel=1e-4)
+        assert 0.5 * (1.0 + math.erf(-9.0 / math.sqrt(2.0))) == 0.0
+
+    @pytest.mark.parametrize("z", [0.0, 1.0, -1.0, 8.0, 20.0, -8.0])
+    def test_normal_sf_matches_scipy(self, z):
+        scipy_stats = pytest.importorskip("scipy.stats")
+        assert normal_sf(z) == pytest.approx(scipy_stats.norm.sf(z), rel=1e-12)
+
+    def test_normal_sf_and_cdf_are_complementary(self):
+        for z in (-2.0, 0.0, 0.5, 3.0):
+            assert normal_sf(z) + normal_cdf(z) == pytest.approx(1.0, abs=1e-15)
+
+    def test_two_sided_never_exceeds_one(self):
+        for n, k in ((100, 50), (1000, 500), (7, 3)):
+            _, p = z_test_proportion(n, k, 0.5, "two")
+            assert p <= 1.0
+
+
+class TestEveryPValueIsAProbability:
+    """#69 asks for a blanket check that no p-value escapes [0, 1]."""
+
+    def test_across_all_four_tests_and_sidedness(self):
+        for sided in ("two", "less", "greater"):
+            for n, k in ((10, 1), (10, 9), (200, 180), (500, 450), (1000, 500)):
+                for fn in (z_test_proportion, binomial_exact_test):
+                    _, p = fn(n, k, 0.5, sided)
+                    assert 0.0 <= p <= 1.0, (fn.__name__, n, k, sided, p)
+            for n in (3, 10, 100):
+                _, p = t_test_mean(12.5, 2.0, n, 11.0, sided)
+                assert 0.0 <= p <= 1.0, ("t_test_mean", n, sided, p)
+
+
+class TestPValueFormatting:
+    """Corrected tails still have to survive being printed."""
+
+    def test_values_that_would_round_to_zero_switch_to_scientific(self):
+        assert format_p_value(4.9e-07, 6) == "4.900000e-07"
+        assert format_p_value(1.1e-33, 6) == "1.100000e-33"
+
+    def test_ordinary_values_stay_fixed_point(self):
+        assert format_p_value(0.0334, 6) == "0.033400"
+        assert format_p_value(1.0, 4) == "1.0000"
+
+    def test_below_double_precision_shows_a_bound(self):
+        assert format_p_value(0.0, 6) == "<2e-308"
+
+    def test_significant_result_prints_a_legible_p_value(self, capsys):
+        """Fixed point printed every one of these as 0.000000."""
+        argv = [
+            "pvalue",
+            "--test",
+            "binom-exact",
+            "--n",
+            "200",
+            "--k",
+            "180",
+            "--p0",
+            "0.5",
+            "--sided",
+            "greater",
+        ]
+        with patch.object(sys, "argv", argv):
+            main()
+        out = capsys.readouterr().out
+        p_line = next(line for line in out.splitlines() if line.startswith("p-value:"))
+
+        assert "0.000000" not in p_line
+        assert "-0." not in p_line  # the old output was "-0.0000"
+        assert "e-33" in p_line
+        assert "Reject H₀" in out
+
+    def test_sweep_mode_uses_the_same_formatter(self, capsys):
+        argv = [
+            "pvalue",
+            "--test",
+            "z",
+            "--n",
+            "5000",
+            "--k",
+            "3000",
+            "--p0",
+            "0.5",
+            "--sweep-alpha",
+            "0.01",
+            "0.05",
+            "--step",
+            "0.02",
+        ]
+        with patch.object(sys, "argv", argv):
+            main()
+        p_line = next(
+            line
+            for line in capsys.readouterr().out.splitlines()
+            if line.startswith("p-value:")
+        )
+        assert "0.000000" not in p_line
+        assert "e-" in p_line
