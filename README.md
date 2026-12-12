@@ -938,16 +938,19 @@ pvalue --test z --n 500 --k 310 --p0 0.5 --alpha 0.01
 | **t** | Single mean, unknown σ | Population mean equals μ₀ |
 | **chi2** | Categorical data, goodness-of-fit | Observed frequencies match expected distribution |
 
+**Kernels:** every p-value is computed from an exact distribution — Student's t with n−1 degrees of freedom from the incomplete beta, the chi-square tail from the regularized incomplete gamma, the binomial tails by direct summation of the PMF, and the normal tail from `erfc`. Each tail is evaluated directly rather than as `1 - cdf`, so a strongly significant result keeps its digits instead of collapsing to zero, and a p-value too small to show in fixed point is printed in scientific notation.
+
 **Example output:**
 ```text
 One-sample t-test (two-sided)
 Significance level: α = 0.05
 
 Sample: n = 30, mean = 105.0000, std = 15.0000
-Null hypothesis: H₀: μ = 100
+Null hypothesis: H₀: μ = 100.0
+df = 29
 
 Test statistic: t = 1.8257
-p-value: 0.0783
+p-value: 0.0782
 Effect size: 0.3333
 
 Decision: Fail to reject H₀ (p ≥ α)
@@ -957,7 +960,7 @@ Decision: Fail to reject H₀ (p ≥ α)
 ```text
 One-sample t-test - Alpha Sweep
 Test statistic (t): 1.8257
-p-value: 0.0783
+p-value: 0.0782
 
    Alpha   Reject H0
 --------------------
