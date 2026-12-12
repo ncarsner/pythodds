@@ -78,7 +78,22 @@ packages = ["src"]
 dev = [
     "pytest>=9.0.2",
     "pytest-cov>=7.0.0",
+    # Exact pin, kept in step with the `rev` of the ruff hook in
+    # .pre-commit-config.yaml. Without ruff in the project at all, `uv run
+    # ruff` fell through to whatever version happened to be on PATH, and a
+    # local 0.15.13 disagreed with the hook's 0.16.1 about formatting. A `>=`
+    # here would let the same drift back in, so bump both or neither.
+    "ruff==0.16.1",
 ]
+
+[tool.ruff]
+# Markdown is out of scope, which keeps `uv run ruff format .` in step with
+# the ruff-format hook: the hook matches Python files only, while the CLI also
+# formats Python blocks inside Markdown from 0.16 on. Without this, running
+# the formatter locally rewrites code samples in README.md that the hook never
+# checks -- the same local-vs-hook split the version pin above closes, by
+# scope instead of by version.
+extend-exclude = ["*.md"]
 
 [tool.ruff.lint]
 # Pinned explicitly so a ruff upgrade cannot silently change what is enforced.

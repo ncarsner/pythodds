@@ -54,6 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The t-distribution kernel added in #68 moved from `pearson_correlation` into `anova` as `t_sf`, alongside the incomplete beta it is built from. `pearson_correlation` and `probability_values` both import it rather than keeping their own copies — the same consolidation #59 applied to `f_sf`
 - Prediction intervals now grow at a rate matched to each model: flat for the level models (`moving-average`, `trend-seasonal`, `log-trend`), `sqrt(h)` for the random-walk models (`naive`, `drift`), and stepping once per complete season for `seasonal-naive`, instead of one shared expression
 - `forecast --backtest` reports MAPE, sMAPE, MASE, and bias in addition to RMSE and MAE, so one run is enough to compare a method against a baseline on a scale-free measure
+- `ruff` is now a pinned dev dependency (`==0.16.1`), matching the `rev` of the ruff hook in `.pre-commit-config.yaml`. It was absent from the project entirely, so `uv run ruff` fell through to whatever version was on `PATH`; a local 0.15.13 disagreed with the hook's 0.16.1 about formatting one file, which reads as spurious drift in an unrelated file. Markdown is also excluded from ruff's scope, since from 0.16 the CLI formats Python blocks inside Markdown while the hook matches Python files only -- running the formatter locally rewrote README code samples the hook never checks
 
 ---
 
