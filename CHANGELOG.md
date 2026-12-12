@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A perfect negative correlation reported a one-sided p-value of `0.0`, treating the far end of the opposite tail as evidence for a positive correlation. It now returns `1.0`
 - `spearman`'s two-sided p-value could exceed 1 for a t-statistic just below zero, since it doubles a tail that is already above 0.5; it is now capped
 - Added scipy oracle tests to both suites. The existing tests asserted edge cases and shapes rather than values — one of them asserted the normal approximation at df = 50 to 1e-6, pinning the defect in place — which is why a kernel that was the wrong distribution entirely passed them
+- Releases produce no PEP 740 attestations, despite 0.24.1's notes saying otherwise. `uv publish` discovers and uploads `<dist>.publish.attestation` files but does not generate them, and nothing created them, so there were none to upload. PyPI's integrity endpoint returns no provenance for either 0.24.1 file. `publish.yml` now runs `astral-sh/attest-action` in the `publish` job, before the upload, where the OIDC identity PyPI already trusts is available to sign with
+  - 0.24.0 and 0.24.1 cannot be fixed retroactively: PyPI uploads are immutable and attestations cannot be attached to files already published
 
 ---
 
@@ -54,7 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The `publish` job runs in a `pypi` environment that requires manual approval, so a tagged release builds and then waits rather than uploading on its own
   - Actions in `publish.yml` pinned to commit hashes rather than movable tags, and upgraded: `checkout` v4 → v7.0.1, `setup-uv` v3 → v10.1.0. `setup-python` dropped, since uv provides its own interpreter
   - Added a guard that fails the build when the pushed tag disagrees with the version in `pyproject.toml`
-  - PEP 740 attestations are now published alongside the distributions, which `uv publish` uploads by default under trusted publishing
+  - ~~PEP 740 attestations are now published alongside the distributions, which `uv publish` uploads by default under trusted publishing~~ — this was incorrect and no attestations were produced for 0.24.1; `uv publish` uploads attestations but does not create them. Corrected in [Unreleased]
 - The 72-hour dependency cooling-off moved from Renovate into uv itself: `[tool.uv] exclude-newer = "3 days"` in `pyproject.toml` (#53)
   - Enforced wherever uv resolves, not only in bot PRs, and it also governs the unpinned `hatchling` that `uv build` fetches in the publish job, which no lockfile covers
   - `renovate.json` removed. It never took effect, since the Renovate app was never installed. pre-commit `rev` pins stay on the manual 72-hour rule documented in `.pre-commit-config.yaml`
