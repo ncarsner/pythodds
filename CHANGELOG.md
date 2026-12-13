@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased]
+## [0.25.0] — 2026-12-12
 
 ### Added
 - `forecast --select` evaluates every eligible model on held-out history and prints a ranked scoreboard with a recommendation (#72). The tool previously fit one user-chosen model at fixed smoothing parameters, which required already knowing both the right model and the right constants
