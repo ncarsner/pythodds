@@ -32,7 +32,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
         with:
-          version: "0.12.13"
+          version: "0.13.13"
           enable-cache: false
 
       - name: Show uv version
@@ -75,10 +75,16 @@ jobs:
           name: dist
           path: dist/
 
+      # 0.13.13 is a floor, not a preference. `attest-action` runs its own
+      # dependencies through whatever uv is already on PATH, and its
+      # `[tool.uv]` sets `require-build-hashes`, which uv only understands from
+      # 0.13.0. Under 0.12.13 that key failed to parse, uv discarded the whole
+      # settings table including `exclude-newer`, the resolution then diverged
+      # from the action's committed lockfile, and `--locked` aborted the step.
       - name: Install uv
         uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
         with:
-          version: "0.12.13"
+          version: "0.13.13"
           enable-cache: false
 
       # `uv publish` uploads PEP 740 attestations but does not create them: it
