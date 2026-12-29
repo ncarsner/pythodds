@@ -318,6 +318,22 @@ def test_interpret_r_squared_weak():
     assert interpret_r_squared(0.95) == "excellent fit"
 
 
+def test_incomplete_beta_iteration_limit(monkeypatch):
+    monkeypatch.setattr(linreg_module, "_ITMAX", 2)
+    # The fraction for b=2 terminates on the last allowed iteration.
+    assert incomplete_beta(2.0, 2.0, 0.25) == pytest.approx(0.15625)
+    with pytest.raises(ValueError, match="beta.*did not converge"):
+        incomplete_beta(2.0, 5.0, 0.3)
+
+
+def test_main_reports_nonconvergence(monkeypatch, capsys):
+    monkeypatch.setattr(linreg_module, "_ITMAX", 1)
+    assert main(["--x", "1,2,3,4,5", "--y", "2,4,6,7,9"]) == 2
+    captured = capsys.readouterr()
+    assert "did not converge" in captured.err
+    assert captured.out == ""
+
+
 def test_incomplete_beta_lentz_floor_guards_hit(monkeypatch):
     """Force the near-zero denominator guards in the continued fraction.
 

@@ -77,8 +77,10 @@ def _beta_cf(a: float, b: float, x: float) -> float:
         delta = d * c
         h *= delta
         if abs(delta - 1.0) < _EPS:
-            break
-    return h
+            return h
+    raise ValueError(
+        f"Incomplete beta continued fraction did not converge in {_ITMAX} iterations"
+    )
 
 
 def regularized_incomplete_beta(x: float, a: float, b: float) -> float:
@@ -93,7 +95,8 @@ def regularized_incomplete_beta(x: float, a: float, b: float) -> float:
         I_x(a, b) in [0, 1].
 
     Raises:
-        ValueError: If ``x`` is not in [0, 1], or ``a``/``b`` are not > 0.
+        ValueError: If ``x`` is not in [0, 1], ``a``/``b`` are not > 0,
+            or the continued fraction fails to converge.
     """
     if not (0 <= x <= 1):
         raise ValueError(f"x must be in [0, 1], got {x}")
@@ -511,30 +514,31 @@ def studentized_range_ppf(
         p: Target cumulative probability; must be in (0, 1).
         k: Number of groups; must be >= 2.
         df: Degrees of freedom; must be >= 1.
-        tol: Bisection stops early once |CDF(mid) - p| < tol.
+        tol: Required tolerance for |CDF(mid) - p|.
         max_iter: Maximum bisection iterations.
 
     Returns:
         q such that P(Q <= q) ≈ p.
 
     Raises:
-        ValueError: If ``p`` is not in (0, 1).
+        ValueError: If ``p`` is not in (0, 1) or bisection fails to converge.
     """
     if not (0 < p < 1):
         raise ValueError(f"p must be in (0, 1), got {p}")
 
     lo, hi = 0.0, 60.0
-    mid = hi / 2.0
     for _ in range(max_iter):
         mid = (lo + hi) / 2.0
         c = studentized_range_cdf(mid, k, df)
         if abs(c - p) < tol:
-            break
+            return mid
         if c < p:
             lo = mid
         else:
             hi = mid
-    return mid
+    raise ValueError(
+        f"Inverse studentized range CDF did not converge in {max_iter} iterations"
+    )
 
 
 # ---------------------------------------------------------------------------

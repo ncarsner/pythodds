@@ -39,6 +39,7 @@ Usage examples:
 # level so tests can monkeypatch it to exercise the guards, which real inputs do
 # not reach.
 _TINY = 1e-30
+_ITMAX = 200
 
 
 class RegressionResult:
@@ -274,6 +275,9 @@ def incomplete_beta(a: float, b: float, x: float) -> float:
         a: First beta distribution parameter
         b: Second beta distribution parameter
         x: Value at which to evaluate (between 0 and 1)
+
+    Raises:
+        ValueError: If the continued fraction fails to converge.
     """
     if x < 0.0 or x > 1.0:
         return 0.0 if x < 0.0 else 1.0
@@ -301,8 +305,6 @@ def incomplete_beta(a: float, b: float, x: float) -> float:
     # what this function did previously -- it returned 0.2285 for I_0.4(2,3)
     # against a true value of 0.5248, and the error propagated into every
     # t- and F-based p-value in this module.
-    max_iter = 200
-
     d = 1.0 - (a + b) * x / (a + 1.0)
     if abs(d) < _TINY:
         d = _TINY
@@ -310,7 +312,7 @@ def incomplete_beta(a: float, b: float, x: float) -> float:
     f = d
     c = 1.0
 
-    for m in range(1, max_iter):
+    for m in range(1, _ITMAX + 1):
         m_float = float(m)
 
         # Even step
@@ -354,9 +356,10 @@ def incomplete_beta(a: float, b: float, x: float) -> float:
 
         # Check for convergence
         if abs(delta - 1.0) < 1e-8:
-            break
-
-    return front * f
+            return front * f
+    raise ValueError(
+        f"Incomplete beta continued fraction did not converge in {_ITMAX} iterations"
+    )
 
 
 def inverse_t_cdf(p: float, df: int) -> float:
@@ -694,18 +697,16 @@ def main(argv: Optional[list[str]] = None) -> int:
     # Perform regression
     try:
         model = linear_regression(x_values, y_values)
+        f_stat = f_statistic(model)
+        p_value_f = f_sf(f_stat, 1, model.df)
+        p_value_slope = p_value_t(model.t_slope, model.df, "two")
+        p_value_intercept = p_value_t(model.t_intercept, model.df, "two")
+        t_crit = inverse_t_cdf(1.0 - alpha / 2.0, model.df)
     except ValueError as e:
         print(f"Error: {e}", file=sys.stderr)
         return 2
 
-    # Compute additional statistics
-    f_stat = f_statistic(model)
-    p_value_f = f_sf(f_stat, 1, model.df)
-    p_value_slope = p_value_t(model.t_slope, model.df, "two")
-    p_value_intercept = p_value_t(model.t_intercept, model.df, "two")
-
     # Confidence intervals for coefficients
-    t_crit = inverse_t_cdf(1.0 - alpha / 2.0, model.df)
     slope_ci_lower = model.slope - t_crit * model.se_slope
     slope_ci_upper = model.slope + t_crit * model.se_slope
     intercept_ci_lower = model.intercept - t_crit * model.se_intercept

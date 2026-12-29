@@ -43,6 +43,18 @@ def test_regularized_gamma_p_bounds():
     assert 0.0 <= regularized_gamma_p(3.0, 3.0) <= 1.0
 
 
+def test_gamma_series_raises_on_nonconvergence(monkeypatch):
+    monkeypatch.setattr(chisq_module, "_ITMAX", 2)
+    with pytest.raises(ValueError, match="gamma series did not converge"):
+        regularized_gamma_p(5.0, 2.0)
+
+
+def test_gamma_cf_raises_on_nonconvergence(monkeypatch):
+    monkeypatch.setattr(chisq_module, "_ITMAX", 2)
+    with pytest.raises(ValueError, match="gamma continued fraction did not converge"):
+        regularized_gamma_q(5.0, 10.0)
+
+
 def test_gamma_cf_fpmin_guards_hit(monkeypatch):
     """Force the near-zero denominator safety branches in the continued fraction."""
     monkeypatch.setattr(chisq_module, "_FPMIN", 1e5)

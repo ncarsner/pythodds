@@ -51,8 +51,8 @@ def _gamma_series(a: float, x: float) -> float:
         delta *= x / ap
         total += delta
         if abs(delta) < abs(total) * _EPS:
-            break
-    return total * math.exp(-x + a * math.log(x) - gln)
+            return total * math.exp(-x + a * math.log(x) - gln)
+    raise ValueError(f"Incomplete gamma series did not converge in {_ITMAX} iterations")
 
 
 def _gamma_cf(a: float, x: float) -> float:
@@ -85,8 +85,10 @@ def _gamma_cf(a: float, x: float) -> float:
         delta = d * c
         h *= delta
         if abs(delta - 1.0) < _EPS:
-            break
-    return math.exp(-x + a * math.log(x) - gln) * h
+            return math.exp(-x + a * math.log(x) - gln) * h
+    raise ValueError(
+        f"Incomplete gamma continued fraction did not converge in {_ITMAX} iterations"
+    )
 
 
 def regularized_gamma_p(a: float, x: float) -> float:
@@ -100,7 +102,8 @@ def regularized_gamma_p(a: float, x: float) -> float:
         P(a, x) in [0, 1].
 
     Raises:
-        ValueError: If ``a`` <= 0 or ``x`` < 0.
+        ValueError: If ``a`` <= 0, ``x`` < 0, or the series or continued
+            fraction fails to converge.
     """
     if a <= 0:
         raise ValueError(f"a must be > 0, got {a}")
@@ -129,7 +132,8 @@ def regularized_gamma_q(a: float, x: float) -> float:
         Q(a, x) in [0, 1].
 
     Raises:
-        ValueError: If ``a`` <= 0 or ``x`` < 0.
+        ValueError: If ``a`` <= 0, ``x`` < 0, or the series or continued
+            fraction fails to converge.
     """
     if a <= 0:
         raise ValueError(f"a must be > 0, got {a}")

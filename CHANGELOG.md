@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Fixed
+- The incomplete beta and gamma functions and the studentized range quantile now raise `ValueError` if they reach the iteration limit without converging (#52). Previously, `chi2_sf(100000, 100000)` returned 0.684315 after 200 iterations, while SciPy gives 0.499405. The affected commands now report the error and exit with status 2.
+
+---
+
 ## [0.25.0] — 2026-12-12
 
 ### Added

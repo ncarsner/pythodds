@@ -60,6 +60,12 @@ def test_regularized_incomplete_beta_shape_error():
         regularized_incomplete_beta(0.5, 0.0, 1.0)
 
 
+def test_incomplete_beta_raises_on_nonconvergence(monkeypatch):
+    monkeypatch.setattr(anova_module, "_ITMAX", 2)
+    with pytest.raises(ValueError, match="beta.*did not converge"):
+        regularized_incomplete_beta(0.3, 2.0, 5.0)
+
+
 def test_beta_cf_fpmin_guards_hit(monkeypatch):
     """Force the near-zero denominator safety branches in the continued fraction."""
     monkeypatch.setattr(anova_module, "_FPMIN", 1e5)
@@ -306,6 +312,11 @@ def test_studentized_range_ppf_matches_scipy_oracle():
 def test_studentized_range_ppf_roundtrips_cdf():
     q = studentized_range_ppf(0.9, 4, 15)
     assert studentized_range_cdf(q, 4, 15) == pytest.approx(0.9, abs=1e-4)
+
+
+def test_studentized_range_ppf_raises_on_nonconvergence():
+    with pytest.raises(ValueError, match="studentized range.*did not converge"):
+        studentized_range_ppf(0.95, 3, 10, max_iter=1)
 
 
 def test_studentized_range_ppf_invalid_p_raises():

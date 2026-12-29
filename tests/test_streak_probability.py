@@ -53,6 +53,11 @@ def test_expected_longest_invalid_n_raises():
         expected_longest_streak(0, 0.5)
 
 
+def test_expected_longest_sums_all_terms():
+    # No early cutoff: P(L >= 1) = 3/4 and P(L >= 2) = 1/4.
+    assert expected_longest_streak(2, 0.5) == 1.0
+
+
 def test_expected_longest_increases_with_n():
     """Longer sequences should yield longer expected streaks."""
     e50 = expected_longest_streak(50, 0.3)
