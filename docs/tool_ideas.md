@@ -26,6 +26,7 @@ For the full list of implemented tools and their CLI entry points, see `README.m
 | `forecast` | Time series forecasting with prediction intervals |
 | `geometric` | Geometric distribution PMF, CDF, and survival |
 | `gini` | Gini coefficient and Lorenz curve |
+| `hypergeo` | Hypergeometric PMF and inclusive tails for sampling without replacement |
 | `jevons` | Jevons paradox / rebound effect modeling |
 | `logreg` | Binary logistic regression with odds ratios and classification metrics |
 | `life` | Life-in-weeks grid visualiser |
@@ -54,33 +55,6 @@ For the full list of implemented tools and their CLI entry points, see `README.m
 ## Proposed Tools
 
 All tools below are pure-Python unless a `Dependencies` section is noted. Dependency-optional tools degrade gracefully to plain-text output when the library is not installed.
-
----
-
-## 1. `hypergeo` — Hypergeometric Distribution Calculator
-
-### Architecture
-- **Core functions:** `hypergeo_pmf(k, N, K, n)`, `hypergeo_cdf_le(k, N, K, n)`, `hypergeo_cdf_ge(k, N, K, n)`
-- Uses `math.comb` (already used in `binom`) for exact computation
-- CLI flags: `-N`/`--population`, `-K`/`--successes-in-pop`, `-n`/`--draws`, `-k`/`--observed`, `--precision`
-- Output: PMF, CDF ≤ k, CDF ≥ k
-
-### Application
-Models drawing without replacement from a finite population — the key distinction from the binomial. Classic applications include quality control sampling (defective units in a batch), card game probability (probability of drawing exactly 2 aces from a 5-card hand), and audit sampling.
-
-```bash
-# P(exactly 2 aces in a 5-card hand from a standard 52-card deck)
-hypergeo -N 52 -K 4 -n 5 -k 2
-
-# Audit: 10 defective items in a batch of 100; sample 15 — P(catching ≥ 2)
-hypergeo -N 100 -K 10 -n 15 -k 2
-```
-
-### Target User Base
-- Auditors and compliance analysts: _sizing samples to detect defects with known confidence_
-- Card game / tabletop RPG designers: _computing draw probabilities_
-- Scientists: _running enrichment analyses (e.g. gene-set overlap)_
-- Direct conceptual neighbour of `binom` — the natural "sampling without replacement" counterpart; existing `binom` users will find the interface familiar
 
 ---
 
@@ -789,7 +763,6 @@ finhealth --mode fi --total-assets 415000 --total-liabilities 268000 --monthly-e
 
 | Command | Distribution / Concept | Deps (optional*) | Zero-dep fallback? | Closest existing tool | Issue |
 |---|---|---|---|---|---|
-| `hypergeo`     | Hypergeometric                               | None                               | N/A                | `binom`                   | #18 |
 | `plotdist`     | Distribution visualiser                      | `matplotlib`, `numpy`*             | ✅ Unicode text    | `binom` / `birthday`     | #7  |
 | `oddsconv`     | Odds format converter + vig calc             | None                               | N/A                | `expected`                | #19 |
 | `sensitivity`  | Parameter sensitivity / tornado              | `matplotlib`*                      | ✅ ranked table    | all tools                 | #21 |

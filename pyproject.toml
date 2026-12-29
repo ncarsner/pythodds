@@ -29,6 +29,7 @@ classifiers = [
 
 [project.scripts]
 binom = "src.utils.binomial_distribution:main"
+hypergeo = "src.utils.hypergeometric_distribution:main"
 birthday = "src.utils.birthday_problem:main"
 normal = "src.utils.normal_gaussian:main"
 poisson = "src.utils.poisson_distribution:main"

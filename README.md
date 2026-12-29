@@ -13,6 +13,7 @@ A command-line utility and Python library for calculating statistics, odds, and 
 | | |
 |-|-|
 | **Binomial Distribution** |  Calculate PMF, CDF, and survival functions for binomial distributions |
+| **Hypergeometric Distribution** | Calculate exact and cumulative probabilities for draws without replacement |
 | **Bayes' Theorem** | Compute posterior probabilities from priors, likelihoods, and either direct evidence or a false-positive rate |
 | **Birthday Problem** | Compute collision probabilities for uniform and non-uniform pools, find minimum group sizes, and generate probability tables |
 | **Normal Distribution** | Compute PDF, CDF, survival probabilities, interval probabilities, and the inverse CDF (percent-point function) for a Gaussian N(μ, σ²) distribution |
@@ -48,7 +49,7 @@ A command-line utility and Python library for calculating statistics, odds, and 
 | **Slope-Intercept Lines** | Build a line from two points, point-slope, or standard form; convert between representations; evaluate, solve, intersect, project onto, and measure distance to it |
 | **Discount Rates & NPV** | Real and nominal discount rates via the Fisher equation, discount factors, present value of a lump sum, and nominal and inflation-adjusted NPV with discounted payback period |
 | **Monte Carlo Simulator** | Empirically estimate probabilities for `binomial`, `birthday`, `streak`, `poisson`, `power`, `permutation`, `bayes`, `season`, `linboot` experiments with confidence intervals and analytical comparison |
-| **Command-line Interface** | `binom`, `bayes`, `birthday`, `normal`, `zscore`, `expected`, `poisson`, `prime`, `streak`, `pythag`, `pearson`, `spearman`, `linreg`, `sample`, `bootci`, `confint`, `pvalue`, `ttest`, `forecast`, `collatz`, `jevons`, `simulate`, `sigmoid`, `euler`, `gini`, `crt`, `subnet`, `geometric`, `chisq`, `anova`, `life`, `breakeven`, `entropy`, `weibull`, `discount`, `slopeint`, `logreg`, and `mlreg` commands |
+| **Command-line Interface** | `binom`, `hypergeo`, `bayes`, `birthday`, `normal`, `zscore`, `expected`, `poisson`, `prime`, `streak`, `pythag`, `pearson`, `spearman`, `linreg`, `sample`, `bootci`, `confint`, `pvalue`, `ttest`, `forecast`, `collatz`, `jevons`, `simulate`, `sigmoid`, `euler`, `gini`, `crt`, `subnet`, `geometric`, `chisq`, `anova`, `life`, `breakeven`, `entropy`, `weibull`, `discount`, `slopeint`, `logreg`, and `mlreg` commands |
 | **Minimal Dependencies** | Core calculations use pure Python; Spearman correlation and Monte Carlo simulation use scipy/numpy for numerical robustness |
 
 
@@ -77,6 +78,7 @@ pip install -e .
 | Command | Description |
 |---------|-------------|
 | `binom` | Binomial PMF, CDF, and survival for Binomial(n, p) |
+| `hypergeo` | Probability of exactly, at most, or at least k successes without replacement |
 | `bayes` | Posterior probability from prior, likelihood, and evidence or false-positive rate |
 | `birthday` | Collision probability for uniform and non-uniform pools |
 | `normal` | PDF, CDF, survival, interval probabilities, and inverse CDF for Gaussian N(μ, σ²) |
@@ -139,6 +141,29 @@ P(X <= 3): 0.382281 (38.228100%)
 P(X >= 3): 0.832710 (83.271000%)
 [stacked ANSI bar for <k | =k | >k]
 ```
+
+</details>
+
+---
+
+<details>
+<summary><strong><code>hypergeo</code></strong> — Hypergeometric Distribution</summary>
+
+Draw `-n` items without replacement from a population of `-N` items containing `-K` successes. The three results give the probabilities of exactly, at most, and at least `-k` successes. Both tails include `k`.
+
+```bash
+# Exactly two aces in a five-card hand
+hypergeo -N 52 -K 4 -n 5 -k 2
+# P(X = 2): 0.039930
+# P(X <= 2): 0.998245
+# P(X >= 2): 0.041684
+
+# Find at least two defects in a sample of 15 from 100 items with 10 defects
+hypergeo --population 100 --successes-in-pop 10 --draws 15 --observed 2 --precision 4
+# P(X >= 2): 0.4625
+```
+
+`--precision` defaults to six decimal places. Positive probabilities that would round to zero use scientific notation.
 
 </details>
 
@@ -2013,6 +2038,7 @@ simulate --experiment linboot --params x=1,2,3,4,5 y=2.1,3.9,6.2,7.8,10.1 predic
 | Module | Import path | Key functions |
 |--------|-------------|---------------|
 | Binomial | `src.utils.binomial_distribution` | `binomial_pmf`, `binomial_cdf_le`, `binomial_cdf_ge` |
+| Hypergeometric | `src.utils.hypergeometric_distribution` | `hypergeo_pmf`, `hypergeo_cdf_le`, `hypergeo_cdf_ge` (all take `k, N, K, n`) |
 | Bayes | `src.utils.bayes_theorem` | `bayes_posterior`, `evidence_from_false_positive` |
 | Birthday | `src.utils.birthday_problem` | `collision_prob_uniform`, `collision_prob_nonuniform`, `min_group_for_prob` |
 | Normal | `src.utils.normal_gaussian` | `normal_pdf`, `normal_cdf`, `normal_ppf`, `normal_prob_between` |
