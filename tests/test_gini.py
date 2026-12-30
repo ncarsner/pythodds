@@ -117,7 +117,7 @@ def test_lorenz_curve_ends_at_one():
 
 
 def test_lorenz_curve_length():
-    data = [1, 2, 3, 4, 5]
+    data: list[float] = [1, 2, 3, 4, 5]
     pts = lorenz_curve(data)
     assert len(pts) == len(data) + 1
 
