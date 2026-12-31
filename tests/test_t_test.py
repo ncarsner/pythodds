@@ -521,11 +521,11 @@ def test_validate_paired_valid():
 # ---------------------------------------------------------------------------
 
 
-def _make_one_result(**kwargs) -> OneSampleResult:
-    defaults = dict(
+def _make_one_result(p_value: float = 0.034) -> OneSampleResult:
+    return OneSampleResult(
         t_stat=2.5,
         df=9.0,
-        p_value=0.034,
+        p_value=p_value,
         mean=5.0,
         std=1.0,
         n=10,
@@ -536,15 +536,13 @@ def _make_one_result(**kwargs) -> OneSampleResult:
         alpha=0.05,
         sided="two",
     )
-    defaults.update(kwargs)
-    return OneSampleResult(**defaults)
 
 
-def _make_two_result(**kwargs) -> TwoSampleResult:
-    defaults = dict(
+def _make_two_result(p_value: float = 0.008) -> TwoSampleResult:
+    return TwoSampleResult(
         t_stat=3.0,
         df=18.0,
-        p_value=0.008,
+        p_value=p_value,
         mean1=6.0,
         mean2=4.0,
         std1=1.0,
@@ -557,15 +555,13 @@ def _make_two_result(**kwargs) -> TwoSampleResult:
         alpha=0.05,
         sided="two",
     )
-    defaults.update(kwargs)
-    return TwoSampleResult(**defaults)
 
 
-def _make_paired_result(**kwargs) -> PairedResult:
-    defaults = dict(
+def _make_paired_result(p_value: float = 0.025) -> PairedResult:
+    return PairedResult(
         t_stat=-3.5,
         df=4.0,
-        p_value=0.025,
+        p_value=p_value,
         mean_diff=-2.0,
         std_diff=1.0,
         n=5,
@@ -575,8 +571,6 @@ def _make_paired_result(**kwargs) -> PairedResult:
         alpha=0.05,
         sided="two",
     )
-    defaults.update(kwargs)
-    return PairedResult(**defaults)
 
 
 def test_format_one_sample_contains_t_stat():

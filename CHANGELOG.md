@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A calculation that still does not converge now raises `ValueError`, which the commands report on stderr with exit status 2. The same applies to a Tukey critical value above 1e7, reachable only at df = 1 with alpha below about 1e-7, where the tail integral is no longer accurate
 - `linreg` completes every p-value and critical value before printing, so a failed calculation cannot leave a partial report
 
+### Changed
+- `gini_coefficient`, `lorenz_curve`, and `relative_mad` accept any sequence of numbers in their type signatures rather than only `list[float]`, so passing a `list[int]` type-checks (#49)
+
 ---
 
 ## [0.25.0] — 2026-12-12

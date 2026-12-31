@@ -19,13 +19,14 @@ import argparse
 import json
 import math
 import sys
+from collections.abc import Sequence
 
 # ---------------------------------------------------------------------------
 # Core functions
 # ---------------------------------------------------------------------------
 
 
-def _gini_trapezoid(values: list[float], weights: list[float]) -> float:
+def _gini_trapezoid(values: Sequence[float], weights: Sequence[float]) -> float:
     """Compute Gini via sorted Lorenz-trapezoid formula.
 
     Args:
@@ -57,8 +58,8 @@ def _gini_trapezoid(values: list[float], weights: list[float]) -> float:
 
 
 def gini_coefficient(
-    data: list[float],
-    weights: list[float] | None = None,
+    data: Sequence[float],
+    weights: Sequence[float] | None = None,
     corrected: bool = False,
 ) -> float:
     """Compute the Gini coefficient for a dataset.
@@ -98,8 +99,8 @@ def gini_coefficient(
 
 
 def lorenz_curve(
-    data: list[float],
-    weights: list[float] | None = None,
+    data: Sequence[float],
+    weights: Sequence[float] | None = None,
 ) -> list[tuple[float, float]]:
     """Compute Lorenz curve coordinates.
 
@@ -143,8 +144,8 @@ def lorenz_curve(
 
 
 def relative_mad(
-    data: list[float],
-    weights: list[float] | None = None,
+    data: Sequence[float],
+    weights: Sequence[float] | None = None,
 ) -> float:
     """Compute the relative mean absolute difference (= 2 × Gini coefficient).
 
