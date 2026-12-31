@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `hypergeo` reports the probability of exactly, at most, and at least `k` successes in a sample drawn without replacement (#18). Counts stay exact integers until the final division, so neither tail cancels. `hypergeo_pmf`, `hypergeo_cdf_le`, and `hypergeo_cdf_ge` are available from `src.utils.hypergeometric_distribution`
+
 ### Fixed
 > **Upgrade note:** `anova --posthoc tukey` reports a different critical value (`q_crit`) when the within-group degrees of freedom are very small, and chi-square p-values change when the degrees of freedom are in the thousands or more. Significance markers based on `q_crit` or on those p-values should be recomputed.
 
