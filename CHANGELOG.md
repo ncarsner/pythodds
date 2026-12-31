@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Added
+- `hypergeo` reports the probability of exactly, at most, and at least `k` successes in a sample drawn without replacement (#18). Counts stay exact integers until the final division, so neither tail cancels. `hypergeo_pmf`, `hypergeo_cdf_le`, and `hypergeo_cdf_ge` are available from `src.utils.hypergeometric_distribution`
+
+### Fixed
+> **Upgrade note:** `anova --posthoc tukey` reports a different critical value (`q_crit`) when the within-group degrees of freedom are very small, and chi-square p-values change when the degrees of freedom are in the thousands or more. Significance markers based on `q_crit` or on those p-values should be recomputed.
+
+- The iterative statistical kernels returned whatever value they had reached when they ran out of iterations, with no warning (#52)
+  - The incomplete beta and gamma functions stopped at a fixed 200 iterations, but the number needed grows with the square root of the shape parameter. `chi2_sf(100000, 100000)` returned 0.684 against a true 0.499. The limit now scales with the input, and results match scipy to 1e-6 relative up to 10,000,000 degrees of freedom
+  - `studentized_range_ppf`, which supplies the Tukey HSD critical value, never searched above q = 60 and returned 60 for anything larger: at df = 1, k = 3, alpha = 0.01 the true value is 135.04. The search range now expands as needed. It also uses the survival function instead of the CDF, whose upper tail was 7% off at that point
+  - A calculation that still does not converge now raises `ValueError`, which the commands report on stderr with exit status 2. The same applies to a Tukey critical value above 1e7, reachable only at df = 1 with alpha below about 1e-7, where the tail integral is no longer accurate
+- `linreg` completes every p-value and critical value before printing, so a failed calculation cannot leave a partial report
+
+### Changed
+- `gini_coefficient`, `lorenz_curve`, and `relative_mad` accept any sequence of numbers in their type signatures rather than only `list[float]`, so passing a `list[int]` type-checks (#49)
+
+---
+
 ## [0.25.0] — 2026-12-12
 
 ### Added

@@ -14,6 +14,7 @@ from src.utils.anova import (
     f_sf,
     format_json,
     format_table,
+    iteration_limit,
     main,
     parse_number_list,
     read_csv_groups,
@@ -58,6 +59,27 @@ def test_regularized_incomplete_beta_bounds_error():
 def test_regularized_incomplete_beta_shape_error():
     with pytest.raises(ValueError, match="a and b must be"):
         regularized_incomplete_beta(0.5, 0.0, 1.0)
+
+
+def test_iteration_limit_grows_with_shape():
+    assert iteration_limit(1) == 220
+    assert iteration_limit(1_000_000) == 20_200
+
+
+def test_incomplete_beta_raises_when_not_converged(monkeypatch):
+    monkeypatch.setattr(anova_module, "iteration_limit", lambda size: 2)
+    with pytest.raises(ValueError, match="beta did not converge in 2 iterations"):
+        regularized_incomplete_beta(0.3, 2.0, 5.0)
+
+
+@pytest.mark.parametrize("a, b", [(5e5, 5e5), (5e7, 5e5), (5e7, 5e7)])
+def test_incomplete_beta_large_shapes_match_scipy(a, b):
+    """These need 400 to 1,900 iterations; the old cap was a fixed 200."""
+    special = pytest.importorskip("scipy.special")
+    mean = a / (a + b)
+    for x in (mean * 0.9999, mean, mean * 1.0001):
+        want = special.betainc(a, b, x)
+        assert regularized_incomplete_beta(x, a, b) == pytest.approx(want, rel=1e-6)
 
 
 def test_beta_cf_fpmin_guards_hit(monkeypatch):
@@ -306,6 +328,44 @@ def test_studentized_range_ppf_matches_scipy_oracle():
 def test_studentized_range_ppf_roundtrips_cdf():
     q = studentized_range_ppf(0.9, 4, 15)
     assert studentized_range_cdf(q, 4, 15) == pytest.approx(0.9, abs=1e-4)
+
+
+@pytest.mark.parametrize(
+    "p, k, df",
+    [(0.95, 3, 1), (0.99, 3, 1), (0.999, 10, 1), (0.999, 3, 2), (0.999, 10, 2)],
+)
+def test_studentized_range_ppf_small_df_matches_scipy(p, k, df):
+    """All but the first lie above 60, where the search used to stop."""
+    scipy_stats = pytest.importorskip("scipy.stats")
+    want = scipy_stats.studentized_range.ppf(p, k, df)
+    assert studentized_range_ppf(p, k, df) == pytest.approx(want, rel=1e-5)
+
+
+def test_studentized_range_ppf_two_groups_matches_t():
+    """For k = 2 the studentized range is sqrt(2) * |T|, an exact reference."""
+    scipy_stats = pytest.importorskip("scipy.stats")
+    for alpha, df in ((0.5, 2), (0.05, 30), (1e-6, 1), (1e-6, 30)):
+        want = math.sqrt(2) * scipy_stats.t.isf(alpha / 2, df)
+        got = studentized_range_ppf(1 - alpha, 2, df)
+        assert got == pytest.approx(want, rel=1e-4)
+
+
+def test_studentized_range_ppf_raises_when_not_converged():
+    with pytest.raises(ValueError, match="did not converge in 1 iterations"):
+        studentized_range_ppf(0.95, 3, 10, max_iter=1)
+
+
+def test_studentized_range_ppf_raises_beyond_accurate_range():
+    with pytest.raises(ValueError, match="cannot be computed accurately"):
+        studentized_range_ppf(1 - 1e-9, 2, 1)
+
+
+def test_main_tukey_critical_value_above_60(capsys):
+    args = ["--data", "1,2", "5,6", "9", "--posthoc", "tukey", "--alpha", "0.001"]
+    assert main(args) == 0
+    out = capsys.readouterr().out
+    assert "q_crit=60.4" in out
+    assert "Fail to reject" in out
 
 
 def test_studentized_range_ppf_invalid_p_raises():

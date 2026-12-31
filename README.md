@@ -37,6 +37,7 @@ A command-line utility and Python library for calculating statistics, odds, and 
 | **Euler's Number** | Explore e via limit convergence, Taylor series for e^x and ln(x), Euler's identity, and the Euler-Mascheroni constant |
 | **Subnet Mask Calculator** | Compute network address, broadcast address, first/last usable IP, subnet mask, host count, and classful network count from an IPv4 address and CIDR prefix |
 | **Geometric Distribution** | Compute PMF, CDF, survival, mean, and variance for the number of trials until the first success; supports single-k reports and full probability tables |
+| **Hypergeometric Distribution** | Exact, at-most, and at-least probabilities for sampling without replacement from a finite population |
 | **Chi-Square Tests** | Goodness-of-fit and independence (contingency table) chi-square tests via the exact regularised incomplete gamma function; per-cell contributions for residual diagnostics |
 | **One-Way ANOVA** | Test whether the means of three or more independent groups are equal; F-statistic via the regularised incomplete beta function, with Tukey HSD or Bonferroni-corrected pairwise post-hoc comparisons |
 | **Life in Weeks** | Render a human life as an ANSI grid of weeks, months, or years, color-coded elapsed vs remaining from a birthdate; discrete shape glyphs with quarter and decade grouping keep individual cells countable, and a "Life of a Typical American" reference grid shades each life phase with milestone markers |
@@ -48,7 +49,7 @@ A command-line utility and Python library for calculating statistics, odds, and 
 | **Slope-Intercept Lines** | Build a line from two points, point-slope, or standard form; convert between representations; evaluate, solve, intersect, project onto, and measure distance to it |
 | **Discount Rates & NPV** | Real and nominal discount rates via the Fisher equation, discount factors, present value of a lump sum, and nominal and inflation-adjusted NPV with discounted payback period |
 | **Monte Carlo Simulator** | Empirically estimate probabilities for `binomial`, `birthday`, `streak`, `poisson`, `power`, `permutation`, `bayes`, `season`, `linboot` experiments with confidence intervals and analytical comparison |
-| **Command-line Interface** | `binom`, `bayes`, `birthday`, `normal`, `zscore`, `expected`, `poisson`, `prime`, `streak`, `pythag`, `pearson`, `spearman`, `linreg`, `sample`, `bootci`, `confint`, `pvalue`, `ttest`, `forecast`, `collatz`, `jevons`, `simulate`, `sigmoid`, `euler`, `gini`, `crt`, `subnet`, `geometric`, `chisq`, `anova`, `life`, `breakeven`, `entropy`, `weibull`, `discount`, `slopeint`, `logreg`, and `mlreg` commands |
+| **Command-line Interface** | `binom`, `bayes`, `birthday`, `normal`, `zscore`, `expected`, `poisson`, `prime`, `streak`, `pythag`, `pearson`, `spearman`, `linreg`, `sample`, `bootci`, `confint`, `pvalue`, `ttest`, `forecast`, `collatz`, `jevons`, `simulate`, `sigmoid`, `euler`, `gini`, `crt`, `subnet`, `geometric`, `hypergeo`, `chisq`, `anova`, `life`, `breakeven`, `entropy`, `weibull`, `discount`, `slopeint`, `logreg`, and `mlreg` commands |
 | **Minimal Dependencies** | Core calculations use pure Python; Spearman correlation and Monte Carlo simulation use scipy/numpy for numerical robustness |
 
 
@@ -103,6 +104,7 @@ pip install -e .
 | `crt` | Sunzi's Theorem solver for systems of simultaneous congruences |
 | `subnet` | Network address, broadcast, first/last usable IP, subnet mask, host count, and classful network count from an IPv4 CIDR block |
 | `geometric` | PMF, CDF, survival, mean, and variance for the geometric distribution (trials until first success) |
+| `hypergeo` | Exact, at-most, and at-least probabilities for draws without replacement |
 | `chisq` | Chi-square goodness-of-fit and independence tests with per-cell contributions |
 | `anova` | One-way ANOVA F-test with optional Tukey HSD or Bonferroni-corrected pairwise post-hoc comparisons |
 | `life` | ANSI grid of a human life in weeks, months, or years, elapsed vs remaining, with a typical-American reference grid |
@@ -1552,6 +1554,45 @@ geometric -p 0.25 --table 1 15
 ---
 
 <details>
+<summary><strong><code>hypergeo</code></strong> — Hypergeometric Distribution</summary>
+
+Computes the probability of exactly, at most, and at least `k` successes in a sample drawn without replacement from a finite population. Unlike `binom`, each draw changes the odds of the next. Counts are kept as exact integers until the final division, so small tails do not lose precision. Pure Python, no external dependencies.
+
+```bash
+# Exactly 2 aces in a 5-card hand
+hypergeo -N 52 -K 4 -n 5 -k 2
+
+# Audit: 10 defective items in a batch of 100; chance a sample of 15 has at least 2
+hypergeo -N 100 -K 10 -n 15 -k 2
+```
+
+The first example prints:
+
+```
+Hypergeometric distribution  (N=52, K=4, n=5)
+
+  P(X = 2):   0.039930
+  P(X <= 2):  0.998245
+  P(X >= 2):  0.041684
+```
+
+An impossible outcome prints as zero. A possible outcome too small for the chosen precision prints in scientific notation.
+
+**Options:**
+
+| Flag | Long form | Description |
+|------|-----------|-------------|
+| `-N` | `--population` | Population size (required) |
+| `-K` | `--successes-in-pop` | Number of successes in the population (required) |
+| `-n` | `--draws` | Number of items drawn without replacement (required) |
+| `-k` | `--observed` | Number of successes in the sample (required) |
+| `-P` | `--precision` | Decimal places for output (default: 6) |
+
+</details>
+
+---
+
+<details>
 <summary><strong><code>chisq</code></strong> — Chi-Square Test Calculator</summary>
 
 Computes chi-square goodness-of-fit (do observed categorical frequencies match expected ones?) and independence (are two categorical variables associated, from a contingency table?) tests. The chi-square CDF is computed exactly via the regularised incomplete gamma function (series expansion / continued fraction) — pure Python, no external dependencies. Output includes per-cell χ² contributions for residual diagnostics.
@@ -2037,6 +2078,7 @@ simulate --experiment linboot --params x=1,2,3,4,5 y=2.1,3.9,6.2,7.8,10.1 predic
 | CRT | `src.utils.crt` | `extended_gcd`, `mod_inverse`, `crt` |
 | Subnet | `src.utils.subnet` | `compute_subnet`, `_classful_prefix` |
 | Geometric | `src.utils.geometric_distribution` | `geo_pmf`, `geo_cdf`, `geo_survival`, `geo_mean`, `geo_variance` |
+| Hypergeometric | `src.utils.hypergeometric_distribution` | `hypergeo_pmf`, `hypergeo_cdf_le`, `hypergeo_cdf_ge` |
 | Chi-Square | `src.utils.chi_squared` | `chisq_gof`, `chisq_independence`, `chi2_cdf`, `regularized_gamma_p` |
 | ANOVA | `src.utils.anova` | `anova_one_way`, `tukey_hsd`, `bonferroni`, `f_cdf`, `studentized_range_cdf` |
 | Life in Weeks | `src.utils.life_in_weeks` | `compute_grid`, `units_elapsed`, `grid_rows`, `reference_rows`, `milestone_units` |

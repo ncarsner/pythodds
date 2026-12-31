@@ -26,6 +26,7 @@ For the full list of implemented tools and their CLI entry points, see `README.m
 | `forecast` | Time series forecasting with prediction intervals |
 | `geometric` | Geometric distribution PMF, CDF, and survival |
 | `gini` | Gini coefficient and Lorenz curve |
+| `hypergeo` | Hypergeometric PMF and inclusive tails for draws without replacement |
 | `jevons` | Jevons paradox / rebound effect modeling |
 | `logreg` | Binary logistic regression with odds ratios and classification metrics |
 | `life` | Life-in-weeks grid visualiser |
@@ -57,34 +58,7 @@ All tools below are pure-Python unless a `Dependencies` section is noted. Depend
 
 ---
 
-## 1. `hypergeo` — Hypergeometric Distribution Calculator
-
-### Architecture
-- **Core functions:** `hypergeo_pmf(k, N, K, n)`, `hypergeo_cdf_le(k, N, K, n)`, `hypergeo_cdf_ge(k, N, K, n)`
-- Uses `math.comb` (already used in `binom`) for exact computation
-- CLI flags: `-N`/`--population`, `-K`/`--successes-in-pop`, `-n`/`--draws`, `-k`/`--observed`, `--precision`
-- Output: PMF, CDF ≤ k, CDF ≥ k
-
-### Application
-Models drawing without replacement from a finite population — the key distinction from the binomial. Classic applications include quality control sampling (defective units in a batch), card game probability (probability of drawing exactly 2 aces from a 5-card hand), and audit sampling.
-
-```bash
-# P(exactly 2 aces in a 5-card hand from a standard 52-card deck)
-hypergeo -N 52 -K 4 -n 5 -k 2
-
-# Audit: 10 defective items in a batch of 100; sample 15 — P(catching ≥ 2)
-hypergeo -N 100 -K 10 -n 15 -k 2
-```
-
-### Target User Base
-- Auditors and compliance analysts: _sizing samples to detect defects with known confidence_
-- Card game / tabletop RPG designers: _computing draw probabilities_
-- Scientists: _running enrichment analyses (e.g. gene-set overlap)_
-- Direct conceptual neighbour of `binom` — the natural "sampling without replacement" counterpart; existing `binom` users will find the interface familiar
-
----
-
-## 2. `plotdist` — Distribution Visualiser
+## 1. `plotdist` — Distribution Visualiser
 
 ### Dependencies
 - **Required:** `matplotlib` (plot rendering)
@@ -119,7 +93,7 @@ plotdist --dist binomial --params n=10 p=0.3 --text
 
 ---
 
-## 3. `oddsconv` — Odds Format Converter
+## 2. `oddsconv` — Odds Format Converter
 
 ### Architecture
 - Converts between all major odds formats: **decimal**, **fractional**, **American (moneyline)**, **implied probability**, and **Hong Kong / Malay / Indonesian** odds
@@ -147,7 +121,7 @@ oddsconv --vig --prob 0.526 0.526
 
 ---
 
-## 4. `sensitivity` — Parameter Sensitivity / Tornado Chart
+## 3. `sensitivity` — Parameter Sensitivity / Tornado Chart
 
 ### Dependencies
 - **Optional:** `matplotlib` (tornado/bar chart output); degrades to a ranked plain-text table
@@ -177,7 +151,7 @@ sensitivity --func normal-cdf --params x=1.5 mu=0 sigma=1 --range-pct 30 --outpu
 
 ---
 
-## 5. `randforest` — Random Forest Classifier / Regressor
+## 4. `randforest` — Random Forest Classifier / Regressor
 
 ### Dependencies
 - **Required:** `scikit-learn` (decision tree and ensemble fitting, feature importances)
@@ -212,7 +186,7 @@ randforest --file train.csv --target outcome --predict-file new_obs.csv
 
 ---
 
-## 6. `ewma` — Exponentially Weighted Moving Average & Control Limits
+## 5. `ewma` — Exponentially Weighted Moving Average & Control Limits
 
 ### Architecture
 - Computes an EWMA (exponentially weighted moving average) of a series and derives upper/lower control limits (UCL/LCL) from the rolling variance estimate — the statistical basis of real-time anomaly detection and EWMA control charts
@@ -239,7 +213,7 @@ ewma --data error_counts.csv --lambda 0.3 --format json
 
 ---
 
-## 7. `vartest` — Variance Equality Tests
+## 6. `vartest` — Variance Equality Tests
 
 ### Architecture
 - Tests whether two or more samples have equal variances — a critical prerequisite for `ttest --equal-var` and many ANOVA-based analyses
@@ -267,7 +241,7 @@ vartest --test bartlett --data "1.2,1.5,1.3" "2.1,2.4,2.2,2.0" --alpha 0.01
 
 ---
 
-## 8. `taylor` — Taylor Series Approximation
+## 7. `taylor` — Taylor Series Approximation
 
 ### Architecture
 - **Core functions:** `taylor_series(func, a, x, n)` → approximation value and coefficients; `taylor_error(func, a, x, n)` → actual value, approximation, absolute and relative error
@@ -299,7 +273,7 @@ taylor --func ln --center 1 --eval 1.5 --order 10 --compare --format json
 
 ---
 
-## 9. `compound` — Compound Interest & Time Value of Money
+## 8. `compound` — Compound Interest & Time Value of Money
 
 ### Architecture
 - **Core functions:** `future_value(pv, r, n, t)`, `present_value(fv, r, n, t)`, `annuity(pmt, r, n, t)`, `pmt_from_pv(pv, r, n, t)`, `effective_rate(nom_rate, n)`, `continuous_compound(pv, r, t)`
@@ -334,7 +308,7 @@ compound --mode payment --pv 50000 --rate 0.06 --periods 12 --time 5 --schedule
 
 ---
 
-## 10. `matrix` — Matrix Operations & Linear Algebra
+## 9. `matrix` — Matrix Operations & Linear Algebra
 
 ### Dependencies
 - **Optional:** `numpy` (efficient operations on large matrices, eigenvalues, SVD); falls back to pure-Python nested lists for small matrices
@@ -371,7 +345,7 @@ matrix --op eigen --matrix "[[6,-1],[2,3]]" --format json
 
 ---
 
-## 11. `fibonacci` — Fibonacci Sequence & Golden Ratio
+## 10. `fibonacci` — Fibonacci Sequence & Golden Ratio
 
 ### Architecture
 - **Core functions:** `fib(n)` (n-th Fibonacci number), `fib_seq(n)` (first n terms), `golden_ratio()`, `fib_ratio(n)` (ratio F(n)/F(n-1) approaching φ), `lucas(n)` (Lucas numbers), `binet_formula(n)` (closed-form calculation)
@@ -405,7 +379,7 @@ fibonacci --approx 40
 
 ---
 
-## 12. `grover` — Grover's Quantum Search Algorithm Simulator
+## 11. `grover` — Grover's Quantum Search Algorithm Simulator
 
 ### Architecture
 - **Core functions:** `optimal_iterations(n)` → `floor(π/4 · √n)`; `success_probability(n, k, iterations)` → analytical amplitude calculation; `amplitude_evolution(n, k, t)` → probability at each step; `speedup_ratio(n)` → classical vs quantum step ratio
@@ -435,7 +409,7 @@ grover --compare --sweep 16 1048576
 
 ---
 
-## 13. `exponential` — Exponential Distribution Calculator
+## 12. `exponential` — Exponential Distribution Calculator
 
 ### Architecture
 - **Core functions:** `exp_pdf(x, lam)`, `exp_cdf(x, lam)`, `exp_survival(x, lam)`, `exp_hazard(x, lam)`, `exp_quantile(p, lam)`
@@ -465,7 +439,7 @@ The continuous analog of the geometric distribution; models waiting times betwee
 
 ---
 
-## 14. `describe` — Descriptive Statistics
+## 13. `describe` — Descriptive Statistics
 
 ### Architecture
 - **Core functions:** `describe(data)` → n, mean, median, mode, std, variance, min, max, q1, q3, iqr, skewness, kurtosis, range, cv (coefficient of variation)
@@ -495,7 +469,7 @@ Produces a one-shot summary of a dataset's location, spread, shape, and outlier 
 
 ---
 
-## 15. `effect` — Effect Size Calculator
+## 14. `effect` — Effect Size Calculator
 
 ### Architecture
 - **Core functions:** `cohens_d(mean1, mean2, std1, std2, n1, n2)` → d and pooled SE; `eta_squared(ss_between, ss_total)` → η²; `omega_squared(ss_between, ms_within, k, n)` → ω²; `odds_ratio(a, b, c, d)` → OR and 95% CI; `risk_ratio(a, b, c, d)` → RR; `r_from_t(t, df)` → Pearson r
@@ -525,7 +499,7 @@ p-values tell you whether an effect exists; effect sizes tell you how large it i
 
 ---
 
-## 16. `combinatorics` — Permutations, Combinations & Counting
+## 15. `combinatorics` — Permutations, Combinations & Counting
 
 ### Architecture
 - **Core functions:** `permutations(n, r)`, `combinations(n, r)` (via `math.comb`), `multinomial(n, *ks)`, `derangements(n)`, `catalan(n)`, `stirling2(n, k)` (Stirling numbers, second kind), `bell(n)` (Bell numbers)
@@ -561,7 +535,7 @@ Counting functions underpin probability calculations everywhere — the denomina
 
 ---
 
-## 17. `liquidity` — Liquidity & Short-Term Solvency Ratios
+## 16. `liquidity` — Liquidity & Short-Term Solvency Ratios
 
 ### Architecture
 - **Core functions:** `current_ratio(ca, cl)`, `quick_ratio(cash, securities, receivables, cl)`, `cash_ratio(cash, securities, cl)`, `net_working_capital(ca, cl)`, `working_capital_ratio(nwc, total_assets)`, `defensive_interval(liquid_assets, daily_expenses)`, `operating_cash_flow_ratio(ocf, cl)`
@@ -596,7 +570,7 @@ liquidity --mode current --current-assets 250000 --current-liabilities 120000 --
 
 ---
 
-## 18. `solvency` — Leverage & Long-Term Solvency Ratios
+## 17. `solvency` — Leverage & Long-Term Solvency Ratios
 
 ### Architecture
 - **Core functions:** `debt_to_equity(debt, equity)`, `debt_to_assets(debt, assets)`, `equity_multiplier(assets, equity)`, `times_interest_earned(ebit, interest)`, `ebitda_coverage(ebitda, interest)`, `debt_service_coverage(ebitda, interest, principal)`, `fixed_charge_coverage(ebit, lease, interest, principal, tax_rate)`, `lt_debt_to_capitalization(ltd, ltd_plus_equity)`, `net_debt_to_ebitda(debt, cash, ebitda)`
@@ -631,7 +605,7 @@ solvency --mode netdebt --total-debt 850000 --cash 130000 --ebitda 420000
 
 ---
 
-## 19. `altman` — Altman Z-Score Bankruptcy Prediction
+## 18. `altman` — Altman Z-Score Bankruptcy Prediction
 
 ### Architecture
 - **Core functions:** `z_score_public(x1..x5)`, `z_score_private(x1..x5)`, `z_score_nonmanufacturing(x1..x4)`, `component_ratios(...)`, `classify(z, model)`
@@ -675,7 +649,7 @@ altman --model nonmanufacturing --emerging --working-capital 130000 --retained-e
 
 ---
 
-## 20. `profit` — Profitability, Return & Per-Share Metrics
+## 19. `profit` — Profitability, Return & Per-Share Metrics
 
 ### Architecture
 - **Core functions:** `gross_margin`, `operating_margin`, `net_profit_margin`, `ebitda_margin`, `return_on_assets`, `return_on_equity`, `return_on_invested_capital`, `eps_basic(net_income, preferred_dividends, weighted_shares)`, `eps_diluted(..., dilutive_shares)`, `pe_ratio(price, eps)`, `payout_ratio`, `retention_ratio`, `dupont_three`, `dupont_five`
@@ -712,7 +686,7 @@ profit --mode dupont --revenue 2900000 --ebit 380000 --pretax-income 306000 --ne
 
 ---
 
-## 21. `turnover` — Activity Ratios & the Cash Conversion Cycle
+## 20. `turnover` — Activity Ratios & the Cash Conversion Cycle
 
 ### Architecture
 - **Core functions:** `inventory_turnover(cogs, avg_inventory)`, `days_inventory_outstanding`, `receivables_turnover(revenue, avg_receivables)`, `days_sales_outstanding`, `payables_turnover(cogs, avg_payables)`, `days_payables_outstanding`, `asset_turnover(revenue, avg_assets)`, `working_capital_turnover`, `cash_conversion_cycle(dio, dso, dpo)`
@@ -748,7 +722,7 @@ turnover --mode receivables --revenue 2900000 --receivables 410000 --format json
 
 ---
 
-## 22. `finhealth` — Personal Financial Health Ratios
+## 21. `finhealth` — Personal Financial Health Ratios
 
 ### Architecture
 - **Core functions:** `net_worth(assets, liabilities)`, `debt_to_income(monthly_debt, gross_monthly_income)`, `housing_ratio(housing_payment, gross_monthly_income)`, `savings_rate(saved, income)`, `emergency_fund_months(liquid_assets, monthly_essential_expenses)`, `personal_liquidity_ratio`, `solvency_ratio(net_worth, total_assets)`, `debt_to_asset_ratio`, `fi_ratio(net_worth, annual_expenses, swr)`, `years_to_fi(...)`
@@ -789,7 +763,6 @@ finhealth --mode fi --total-assets 415000 --total-liabilities 268000 --monthly-e
 
 | Command | Distribution / Concept | Deps (optional*) | Zero-dep fallback? | Closest existing tool | Issue |
 |---|---|---|---|---|---|
-| `hypergeo`     | Hypergeometric                               | None                               | N/A                | `binom`                   | #18 |
 | `plotdist`     | Distribution visualiser                      | `matplotlib`, `numpy`*             | ✅ Unicode text    | `binom` / `birthday`     | #7  |
 | `oddsconv`     | Odds format converter + vig calc             | None                               | N/A                | `expected`                | #19 |
 | `sensitivity`  | Parameter sensitivity / tornado              | `matplotlib`*                      | ✅ ranked table    | all tools                 | #21 |
