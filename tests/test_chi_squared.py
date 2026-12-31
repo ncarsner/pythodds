@@ -43,6 +43,26 @@ def test_regularized_gamma_p_bounds():
     assert 0.0 <= regularized_gamma_p(3.0, 3.0) <= 1.0
 
 
+@pytest.mark.parametrize(
+    "x, message", [(2.0, "gamma series"), (10.0, "gamma continued fraction")]
+)
+def test_incomplete_gamma_raises_when_not_converged(monkeypatch, x, message):
+    monkeypatch.setattr(chisq_module, "iteration_limit", lambda size: 2)
+    for function in (regularized_gamma_p, regularized_gamma_q):
+        with pytest.raises(ValueError, match=f"{message} did not converge in 2"):
+            function(5.0, x)
+
+
+@pytest.mark.parametrize("df", [2_000, 100_000, 10_000_000])
+def test_chi2_sf_large_df_matches_scipy(df):
+    """At df = 100,000 the old fixed cap returned 0.684 for a true 0.499."""
+    scipy_stats = pytest.importorskip("scipy.stats")
+    for z in (-3, -1, 0, 1, 3):
+        x = df + z * math.sqrt(2 * df)
+        want = scipy_stats.chi2.sf(x, df)
+        assert chi2_sf(x, df) == pytest.approx(want, rel=1e-6)
+
+
 def test_gamma_cf_fpmin_guards_hit(monkeypatch):
     """Force the near-zero denominator safety branches in the continued fraction."""
     monkeypatch.setattr(chisq_module, "_FPMIN", 1e5)

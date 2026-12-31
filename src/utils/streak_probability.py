@@ -74,6 +74,8 @@ def expected_longest_streak(n: int, p: float) -> float:
     if p == 1.0:
         return float(n)
 
+    # Finishing the loop without the early exit is not a convergence failure:
+    # the sum is finite, and all n terms have then been added.
     total = 0.0
     for k in range(1, n + 1):
         term = prob_at_least_one_streak(n, k, p)

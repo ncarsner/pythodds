@@ -8,6 +8,12 @@ from src.utils.streak_probability import (
     prob_at_least_one_streak,
 )
 
+
+def test_expected_longest_streak_without_early_exit():
+    """Two trials never reach the cutoff: P(L >= 1) + P(L >= 2) = 3/4 + 1/4."""
+    assert expected_longest_streak(2, 0.5) == 1.0
+
+
 # ---------------------------------------------------------------------------
 # prob_at_least_one_streak — edge cases
 # ---------------------------------------------------------------------------

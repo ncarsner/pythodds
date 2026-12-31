@@ -34,6 +34,28 @@ _ITMAX = 200
 _EPS = 1e-14
 _FPMIN = 1e-300
 
+# Largest studentized range quantile studentized_range_ppf will look for. The
+# tail integral loses accuracy as q grows at df = 1: 0.08% relative error at
+# q = 9e6, 0.8% at 9e7, and no correct digits by 9e11.
+_Q_MAX = 1e7
+
+
+def iteration_limit(size: float) -> int:
+    """Iteration cap for an incomplete beta or gamma expansion.
+
+    The number of terms needed grows with the square root of the shape
+    parameter, so a fixed cap is wrong for large inputs however generous it
+    is. Measured need is about 7.5 * sqrt(a) for the gamma series, the slowest
+    of the expansions, up to a = 5e6; the factor of 20 leaves headroom.
+
+    Args:
+        size: Largest shape parameter of the expansion; must be > 0.
+
+    Returns:
+        Maximum number of iterations to allow.
+    """
+    return _ITMAX + int(20 * math.sqrt(size))
+
 
 def _beta_cf(a: float, b: float, x: float) -> float:
     """Continued fraction used by :func:`regularized_incomplete_beta`.
@@ -45,6 +67,9 @@ def _beta_cf(a: float, b: float, x: float) -> float:
 
     Returns:
         Value of the continued fraction (not yet scaled by the leading term).
+
+    Raises:
+        ValueError: If the fraction does not converge.
     """
     qab = a + b
     qap = a + 1
@@ -55,7 +80,8 @@ def _beta_cf(a: float, b: float, x: float) -> float:
         d = _FPMIN
     d = 1.0 / d
     h = d
-    for m in range(1, _ITMAX + 1):
+    limit = iteration_limit(max(a, b))
+    for m in range(1, limit + 1):
         m2 = 2 * m
         aa = m * (b - m) * x / ((qam + m2) * (a + m2))
         d = 1.0 + aa * d
@@ -77,8 +103,10 @@ def _beta_cf(a: float, b: float, x: float) -> float:
         delta = d * c
         h *= delta
         if abs(delta - 1.0) < _EPS:
-            break
-    return h
+            return h
+    raise ValueError(
+        f"incomplete beta did not converge in {limit} iterations (a={a}, b={b}, x={x})"
+    )
 
 
 def regularized_incomplete_beta(x: float, a: float, b: float) -> float:
@@ -93,7 +121,8 @@ def regularized_incomplete_beta(x: float, a: float, b: float) -> float:
         I_x(a, b) in [0, 1].
 
     Raises:
-        ValueError: If ``x`` is not in [0, 1], or ``a``/``b`` are not > 0.
+        ValueError: If ``x`` is not in [0, 1], ``a``/``b`` are not > 0, or
+            the continued fraction does not converge.
     """
     if not (0 <= x <= 1):
         raise ValueError(f"x must be in [0, 1], got {x}")
@@ -507,34 +536,50 @@ def studentized_range_ppf(
 ) -> float:
     """Quantile (inverse CDF) of the studentized range via bisection.
 
+    Bisects :func:`studentized_range_sf` rather than the CDF, whose fixed
+    integration window misses mass at small df: at df = 1 and q = 135 the
+    CDF's upper tail is 7% off, while the survival function is good to 1e-8.
+
     Args:
         p: Target cumulative probability; must be in (0, 1).
         k: Number of groups; must be >= 2.
         df: Degrees of freedom; must be >= 1.
-        tol: Bisection stops early once |CDF(mid) - p| < tol.
+        tol: Required accuracy of the upper tail, relative to 1 - p.
         max_iter: Maximum bisection iterations.
 
     Returns:
         q such that P(Q <= q) ≈ p.
 
     Raises:
-        ValueError: If ``p`` is not in (0, 1).
+        ValueError: If ``p`` is not in (0, 1), the quantile is too large to
+            compute accurately, or the bisection does not converge.
     """
     if not (0 < p < 1):
         raise ValueError(f"p must be in (0, 1), got {p}")
 
+    tail = 1.0 - p
     lo, hi = 0.0, 60.0
-    mid = hi / 2.0
+    while studentized_range_sf(hi, k, df) > tail:
+        if hi >= _Q_MAX:
+            raise ValueError(
+                f"studentized range quantile exceeds {_Q_MAX:g} "
+                f"(p={p}, k={k}, df={df}) and cannot be computed accurately"
+            )
+        lo, hi = hi, min(2.0 * hi, _Q_MAX)
+
     for _ in range(max_iter):
         mid = (lo + hi) / 2.0
-        c = studentized_range_cdf(mid, k, df)
-        if abs(c - p) < tol:
-            break
-        if c < p:
+        sf = studentized_range_sf(mid, k, df)
+        if abs(sf - tail) <= tol * tail:
+            return mid
+        if sf > tail:
             lo = mid
         else:
             hi = mid
-    return mid
+    raise ValueError(
+        f"studentized range quantile did not converge in {max_iter} iterations "
+        f"(p={p}, k={k}, df={df})"
+    )
 
 
 # ---------------------------------------------------------------------------

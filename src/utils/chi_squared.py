@@ -22,11 +22,12 @@ import math
 import sys
 from typing import Sequence
 
+from src.utils.anova import iteration_limit
+
 # ---------------------------------------------------------------------------
 # Regularised incomplete gamma function (Numerical Recipes gser/gcf)
 # ---------------------------------------------------------------------------
 
-_ITMAX = 200
 _EPS = 1e-14
 _FPMIN = 1e-300
 
@@ -42,17 +43,23 @@ def _gamma_series(a: float, x: float) -> float:
 
     Returns:
         P(a, x) in [0, 1].
+
+    Raises:
+        ValueError: If the series does not converge.
     """
     gln = math.lgamma(a)
     ap = a
     delta = total = 1.0 / a
-    for _ in range(_ITMAX):
+    limit = iteration_limit(a)
+    for _ in range(limit):
         ap += 1
         delta *= x / ap
         total += delta
         if abs(delta) < abs(total) * _EPS:
-            break
-    return total * math.exp(-x + a * math.log(x) - gln)
+            return total * math.exp(-x + a * math.log(x) - gln)
+    raise ValueError(
+        f"incomplete gamma series did not converge in {limit} iterations (a={a}, x={x})"
+    )
 
 
 def _gamma_cf(a: float, x: float) -> float:
@@ -66,13 +73,17 @@ def _gamma_cf(a: float, x: float) -> float:
 
     Returns:
         Q(a, x) in [0, 1].
+
+    Raises:
+        ValueError: If the continued fraction does not converge.
     """
     gln = math.lgamma(a)
     b = x + 1 - a
     c = 1.0 / _FPMIN
     d = 1.0 / b
     h = d
-    for i in range(1, _ITMAX + 1):
+    limit = iteration_limit(a)
+    for i in range(1, limit + 1):
         an = -i * (i - a)
         b += 2
         d = an * d + b
@@ -85,8 +96,11 @@ def _gamma_cf(a: float, x: float) -> float:
         delta = d * c
         h *= delta
         if abs(delta - 1.0) < _EPS:
-            break
-    return math.exp(-x + a * math.log(x) - gln) * h
+            return math.exp(-x + a * math.log(x) - gln) * h
+    raise ValueError(
+        f"incomplete gamma continued fraction did not converge in {limit} "
+        f"iterations (a={a}, x={x})"
+    )
 
 
 def regularized_gamma_p(a: float, x: float) -> float:
@@ -100,7 +114,7 @@ def regularized_gamma_p(a: float, x: float) -> float:
         P(a, x) in [0, 1].
 
     Raises:
-        ValueError: If ``a`` <= 0 or ``x`` < 0.
+        ValueError: If ``a`` <= 0, ``x`` < 0, or the expansion does not converge.
     """
     if a <= 0:
         raise ValueError(f"a must be > 0, got {a}")
@@ -129,7 +143,7 @@ def regularized_gamma_q(a: float, x: float) -> float:
         Q(a, x) in [0, 1].
 
     Raises:
-        ValueError: If ``a`` <= 0 or ``x`` < 0.
+        ValueError: If ``a`` <= 0, ``x`` < 0, or the expansion does not converge.
     """
     if a <= 0:
         raise ValueError(f"a must be > 0, got {a}")
